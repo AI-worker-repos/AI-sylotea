@@ -54,7 +54,7 @@ export default function ChangePasswordButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="hidden text-xs text-gray-400 hover:text-[var(--color-primary)] sm:block"
+        className="text-xs text-gray-400 hover:text-[var(--color-primary)]"
       >
         Password
       </button>

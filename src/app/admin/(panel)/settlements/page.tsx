@@ -47,10 +47,10 @@ export default async function SettlementsPage() {
               <tr className="border-b border-[#e8eee4] bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-500">
                 <th className="px-4 py-3 text-left">Order</th>
                 <th className="px-4 py-3 text-left">Store</th>
-                <th className="px-4 py-3 text-left">Channel</th>
-                <th className="px-4 py-3 text-right">Platform share</th>
+                <th className="hidden px-4 py-3 text-left sm:table-cell">Channel</th>
+                <th className="hidden px-4 py-3 text-right md:table-cell">Platform share</th>
                 <th className="px-4 py-3 text-right">After refunds</th>
-                <th className="px-4 py-3 text-left hidden md:table-cell">Delivered</th>
+                <th className="px-4 py-3 text-left hidden lg:table-cell">Delivered</th>
                 <th className="px-4 py-3 text-right">Action</th>
               </tr>
             </thead>
@@ -68,17 +68,19 @@ export default async function SettlementsPage() {
                       Shipment {r.shipmentIndex}
                     </p>
                   </td>
-                  <td className="px-4 py-3 text-gray-600">{r.storeName}</td>
-                  <td className="px-4 py-3 capitalize text-gray-600">
+                  <td className="max-w-[8rem] truncate px-4 py-3 text-gray-600 sm:max-w-none">
+                    {r.storeName}
+                  </td>
+                  <td className="hidden px-4 py-3 capitalize text-gray-600 sm:table-cell">
                     {r.saleChannel}
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="hidden px-4 py-3 text-right md:table-cell">
                     {formatPrice(r.platformShare)}
                   </td>
                   <td className="px-4 py-3 text-right font-semibold">
                     {formatPrice(r.unsettledShare)}
                   </td>
-                  <td className="px-4 py-3 text-xs text-gray-400 hidden md:table-cell">
+                  <td className="px-4 py-3 text-xs text-gray-400 hidden lg:table-cell">
                     {formatDateTimeBd(r.updatedAt)}
                   </td>
                   <td className="px-4 py-3 text-right">

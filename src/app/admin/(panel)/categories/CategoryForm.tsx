@@ -330,7 +330,7 @@ export default function CategoryForm({
         <p className="mb-2 text-sm font-semibold text-[var(--color-dark)]">Catalog image (600×400 recommended)</p>
         <div className="flex flex-wrap items-end gap-4">
           {imagePreview ? (
-            <div className="relative h-36 w-56 overflow-hidden rounded-xl border border-[#e8eee4] bg-[var(--color-light)]">
+            <div className="relative h-36 w-full max-w-56 overflow-hidden rounded-xl border border-[#e8eee4] bg-[var(--color-light)]">
               {imagePreview.startsWith("blob:") ? (
                 // Local blob preview — next/image cannot optimize blob: URLs
                 // eslint-disable-next-line @next/next/no-img-element
@@ -344,7 +344,7 @@ export default function CategoryForm({
               )}
             </div>
           ) : (
-            <div className="flex h-36 w-56 items-center justify-center rounded-xl border-2 border-dashed border-[#e8eee4] bg-[var(--color-light)] text-xs text-gray-400">
+            <div className="flex h-36 w-full max-w-56 items-center justify-center rounded-xl border-2 border-dashed border-[#e8eee4] bg-[var(--color-light)] text-xs text-gray-400">
               No image yet
             </div>
           )}
@@ -497,7 +497,7 @@ export default function CategoryForm({
 
       {/* Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e8eee4] pt-5">
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <button
             type="submit"
             disabled={saving}

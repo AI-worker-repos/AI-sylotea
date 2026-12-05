@@ -203,7 +203,10 @@ function ChangeRequestsPanelInner({
                   </p>
                 </div>
                 <span className="mt-0.5 shrink-0 text-xs font-semibold text-[var(--color-primary)]">
-                  {open ? "Hide details ▲" : "View details ▼"}
+                  <span className="sm:hidden">{open ? "Hide ▲" : "Details ▼"}</span>
+                  <span className="hidden sm:inline">
+                    {open ? "Hide details ▲" : "View details ▼"}
+                  </span>
                 </span>
               </button>
 

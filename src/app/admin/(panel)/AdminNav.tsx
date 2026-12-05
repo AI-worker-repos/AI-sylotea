@@ -62,7 +62,7 @@ export default function AdminNav({
   }
 
   return (
-    <nav className={className}>
+    <nav className={className} aria-label="Admin sections">
       {links.map((link) => {
         const active = isActive(
           pathname,
@@ -73,7 +73,7 @@ export default function AdminNav({
           <Link
             key={link.href}
             href={link.href}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
+            className={`shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${
               active
                 ? "bg-[var(--color-light)] text-[var(--color-primary)]"
                 : "text-gray-600 hover:bg-[var(--color-light)] hover:text-[var(--color-dark)]"

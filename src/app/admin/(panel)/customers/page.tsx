@@ -31,26 +31,26 @@ export default async function AdminCustomersPage() {
               <th className="px-4 py-3 text-left">Name</th>
               <th className="px-4 py-3 text-left">Phone</th>
               <th className="px-4 py-3 text-left hidden sm:table-cell">Email</th>
-              <th className="px-4 py-3 text-left">Type</th>
+              <th className="hidden px-4 py-3 text-left md:table-cell">Type</th>
               <th className="px-4 py-3 text-right">Orders</th>
-              <th className="px-4 py-3 text-left hidden md:table-cell">Joined</th>
+              <th className="px-4 py-3 text-left hidden lg:table-cell">Joined</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#e8eee4]">
             {rows.map((c) => (
               <tr key={c.id}>
-                <td className="px-4 py-3 font-semibold text-[var(--color-dark)]">
+                <td className="max-w-[8rem] truncate px-4 py-3 font-semibold text-[var(--color-dark)] sm:max-w-none">
                   {c.name}
                 </td>
                 <td className="px-4 py-3 font-mono text-gray-600">{c.phone}</td>
                 <td className="px-4 py-3 text-gray-500 hidden sm:table-cell">
                   {c.email ?? "—"}
                 </td>
-                <td className="px-4 py-3 text-gray-600">
+                <td className="hidden px-4 py-3 text-gray-600 md:table-cell">
                   {c.is_guest ? "Guest" : "Registered"}
                 </td>
                 <td className="px-4 py-3 text-right">{c.order_count}</td>
-                <td className="px-4 py-3 text-xs text-gray-400 hidden md:table-cell">
+                <td className="px-4 py-3 text-xs text-gray-400 hidden lg:table-cell">
                   {formatDateTimeBd(c.created_at)}
                 </td>
               </tr>
