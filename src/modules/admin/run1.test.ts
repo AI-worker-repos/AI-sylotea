@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { managerCreatedAudit } from "@/modules/admin/audit";
 import { can, resolveStaffStoreId, ROLE_PERMISSIONS } from "@/modules/admin/permissions";
+import { assertAdminStoreInvariant } from "@/modules/admin/repository";
 import { canReadProduct } from "@/modules/admin/scope";
 import { dbProductToCatalog } from "@/modules/catalog/catalog";
 import { PUBLIC_PRODUCT_COLUMNS } from "@/modules/catalog/repository";
@@ -102,5 +103,25 @@ describe("fresh schema", () => {
     expect(schema).toContain("audit_log_no_update");
     expect(schema).toContain("audit_log_no_delete");
     expect(schema).toContain("audit_log is append-only");
+  });
+
+  it("omits chk_admin_store (MariaDB forbids CHECK on FK columns)", () => {
+    const schema = readFileSync("src/shared/db/migrations/001_schema.sql", "utf8");
+    expect(schema).not.toContain("chk_admin_store");
+    expect(schema).toContain("admin_users_store_fk");
+  });
+});
+
+describe("admin store invariant", () => {
+  it("allows admin without store and manager/staff with store", () => {
+    expect(() => assertAdminStoreInvariant("admin", null)).not.toThrow();
+    expect(() => assertAdminStoreInvariant("manager", 1)).not.toThrow();
+    expect(() => assertAdminStoreInvariant("staff", 2)).not.toThrow();
+  });
+
+  it("rejects admin with store or manager/staff without store", () => {
+    expect(() => assertAdminStoreInvariant("admin", 1)).toThrow(/must not have/);
+    expect(() => assertAdminStoreInvariant("manager", null)).toThrow(/require/);
+    expect(() => assertAdminStoreInvariant("staff", undefined)).toThrow(/require/);
   });
 });

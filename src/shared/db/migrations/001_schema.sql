@@ -184,11 +184,10 @@ ALTER TABLE `admin_users`
   FOREIGN KEY (`store_id`) REFERENCES `stores` (`id`)
   ON DELETE RESTRICT ON UPDATE CASCADE;
 
-ALTER TABLE `admin_users`
-  ADD CONSTRAINT `chk_admin_store` CHECK (
-    (`role` = 'admin' AND `store_id` IS NULL)
-    OR (`role` IN ('manager','staff') AND `store_id` IS NOT NULL)
-  );
+-- Role↔store_id invariant (admin ⇒ store_id NULL; manager/staff ⇒ store_id NOT NULL)
+-- is enforced in application code (`createAdminUser` / create-manager / create-staff).
+-- Do NOT add a CHECK on `store_id` here: MariaDB (cPanel) rejects CHECK expressions
+-- that reference a column also used in a FOREIGN KEY (#1901).
 
 ALTER TABLE `stores`
   ADD CONSTRAINT `stores_manager_user_fk`
