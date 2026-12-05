@@ -301,6 +301,10 @@ export const order_shipments = mysqlTable(
       .default("online"),
     attempted_by: int("attempted_by"),
     status_updated_by: int("status_updated_by"),
+    /** NULL = unsettled platform commission debt (Run 5). */
+    commission_settled_at: datetime("commission_settled_at"),
+    commission_settled_by: int("commission_settled_by"),
+    settlement_note: varchar("settlement_note", { length: 500 }),
     created_at: datetime("created_at")
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
@@ -313,6 +317,7 @@ export const order_shipments = mysqlTable(
     uniqueIndex("uq_order_shipment_index").on(t.order_id, t.shipment_index),
     index("idx_shipments_order").on(t.order_id),
     index("idx_shipments_store_status").on(t.store_id, t.status),
+    index("idx_shipments_settlement").on(t.status, t.commission_settled_at),
   ],
 );
 

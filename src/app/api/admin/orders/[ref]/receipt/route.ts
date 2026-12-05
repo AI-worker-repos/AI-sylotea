@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { imgApiKey } from "@/shared/config/env.server";
 import { markOrderPaid } from "@/shared/db/queries";
 import { requireSuperAdmin } from "@/modules/admin/auth";
+import { auditMetaFrom, writeAudit } from "@/modules/admin/audit";
 
 const IMG_BASE_URL = "https://img.sylotea.com";
 const MAX_FILE_SIZE = 20 * 1024 * 1024; // 20 MB
@@ -103,6 +104,20 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
       { error: "File uploaded but could not save reference. Contact support." },
       { status: 500 },
     );
+  }
+
+  if (auth.admin.kind === "user") {
+    await writeAudit({
+      actorId: auth.admin.id,
+      actorRole: auth.admin.role,
+      actorUsername: auth.admin.username,
+      action: "order.mark_paid",
+      entityType: "order",
+      entityId: orderRef,
+      newValues: { receiptId: uploaded.id, paymentNote: paymentNote ?? null },
+      status: "success",
+      meta: auditMetaFrom(request.headers),
+    }).catch(() => undefined);
   }
 
   return NextResponse.json({ ok: true, receipt_id: uploaded.id });

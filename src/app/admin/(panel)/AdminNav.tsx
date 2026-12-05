@@ -8,10 +8,12 @@ const ADMIN_LINKS = [
   { href: "/admin/orders", label: "Orders" },
   { href: "/admin/offline", label: "Offline" },
   { href: "/admin/returns", label: "Returns" },
+  { href: "/admin/settlements", label: "Settlements" },
   { href: "/admin/customers", label: "Customers" },
   { href: "/admin/products", label: "Products" },
   { href: "/admin/categories", label: "Categories" },
   { href: "/admin/stock", label: "Stock" },
+  { href: "/admin/audit", label: "Audit" },
   { href: "/admin/managers", label: "Managers" },
 ] as const;
 

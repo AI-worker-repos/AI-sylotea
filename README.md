@@ -81,6 +81,7 @@ src/
 │   ├── orders/             # placeOrder / recordOfflineSale, order repo, checkout UI
 │   ├── customers/          # Guest phone identity, register/login, account session
 │   ├── returns/            # Return requests, refund reversals, disputes
+│   ├── analytics/          # Completed-shipment metrics + unsettled debt
 │   ├── stock/              # Stock helpers + repository
 │   ├── admin/              # Auth, team, change-request UI, list filters/pagination
 │   ├── communications/     # Order emails (Resend)

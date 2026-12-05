@@ -391,6 +391,9 @@ CREATE TABLE `order_shipments` (
   `sale_channel`                 enum('online','offline') NOT NULL DEFAULT 'online',
   `attempted_by`                 int DEFAULT NULL COMMENT 'Offline attempter (staff/manager)',
   `status_updated_by`            int DEFAULT NULL,
+  `commission_settled_at`        datetime DEFAULT NULL COMMENT 'NULL = unsettled platform debt',
+  `commission_settled_by`        int DEFAULT NULL,
+  `settlement_note`              varchar(500) DEFAULT NULL,
   `created_at`                   datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at`                   datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT `order_shipments_id` PRIMARY KEY (`id`),
@@ -399,6 +402,7 @@ CREATE TABLE `order_shipments` (
 
 CREATE INDEX `idx_shipments_order` ON `order_shipments` (`order_id`);
 CREATE INDEX `idx_shipments_store_status` ON `order_shipments` (`store_id`, `status`);
+CREATE INDEX `idx_shipments_settlement` ON `order_shipments` (`status`, `commission_settled_at`);
 
 ALTER TABLE `order_shipments`
   ADD CONSTRAINT `fk_shipments_order`
@@ -413,6 +417,11 @@ ALTER TABLE `order_shipments`
 ALTER TABLE `order_shipments`
   ADD CONSTRAINT `fk_shipments_attempted_by`
   FOREIGN KEY (`attempted_by`) REFERENCES `admin_users` (`id`)
+  ON DELETE RESTRICT ON UPDATE NO ACTION;
+
+ALTER TABLE `order_shipments`
+  ADD CONSTRAINT `fk_shipments_settled_by`
+  FOREIGN KEY (`commission_settled_by`) REFERENCES `admin_users` (`id`)
   ON DELETE RESTRICT ON UPDATE NO ACTION;
 
 

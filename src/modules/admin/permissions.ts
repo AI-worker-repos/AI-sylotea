@@ -31,6 +31,9 @@ export const PERMISSIONS = [
   "returns.resolve_disputes",
   "customers.read_all",
   "audit.read",
+  "analytics.read_all",
+  "analytics.read_own",
+  "commissions.settle",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -52,6 +55,8 @@ export const ROLE_PERMISSIONS: Record<AdminRole, readonly Permission[]> = {
     "returns.resolve_disputes",
     "customers.read_all",
     "audit.read",
+    "analytics.read_all",
+    "commissions.settle",
   ],
   manager: [
     "staff.create",
@@ -69,6 +74,7 @@ export const ROLE_PERMISSIONS: Record<AdminRole, readonly Permission[]> = {
     "orders.update_own_shipments",
     "offline.record",
     "returns.manage_own",
+    "analytics.read_own",
   ],
   staff: [
     "stock.request",

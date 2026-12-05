@@ -14,6 +14,7 @@ src/
     orders/                    # Place order use case, order repo, checkout UI
     customers/                 # Guest phone identity, register/login, account session
     returns/                   # Return requests, refund reversals, disputes
+    analytics/                 # Completed-shipment metrics, unsettled debt
     stock/                     # Availability / qty helpers + stock repo
     admin/                     # Auth, stores, managers/staff, audit, change requests
     communications/            # Resend order emails
@@ -38,6 +39,7 @@ src/
 9. **Run 2:** `commission_rate_versions` (per-store channel agreements) and `products.publish_state` (draft → pending_publish → live ↔ edit_pending → suspended). Only `live` is sellable on shop/cart/counter.
 10. **Run 3:** Mixed carts split into `order_shipments` (one per `owner_store_id`) under one customer `order_ref`. Delivery comes from `store_delivery_rates` (per-zone charge + free threshold on that store’s merchandise only); parent delivery is the sum. Each shipment snapshots commission bps/base/share/net at place/record time. Offline sales set `attempted_by`. Managers see/update only their shipments; staff need `can_manage_online_orders` for online. Customer surfaces never show store id/name — only “Shipment N of M”.
 11. **Run 4:** `customers` keyed on normalised BD phone (guest auto-created at checkout; register sets password). HMAC `customer_session` (prefer `CUSTOMER_SESSION_SECRET`). Signed-in checkout locks name/phone/email. `return_requests` per delivered shipment → manager decide → refund records `platform_share_reversed` / `manager_net_reversed` (shipment snapshot stays immutable) → dispute → admin `admin_resolved`. No payment gateway; customer payloads never include store id/name.
+12. **Run 5:** `modules/analytics` aggregates **delivered** shipments only (snapshots − refund reversals) for admin (all stores) and manager (own store). Review-queue indicator (pending publish/edit, oldest wait, hidden-by-edit). Admin audit viewer (`audit.read`). Commission settlement flag on `order_shipments` (`commission_settled_at`) records debt cleared — no money movement. Staff never get analytics.
 
 ## Compatibility
 

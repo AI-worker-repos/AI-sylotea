@@ -5,6 +5,10 @@ import AdminProductsTable from "./AdminProductsTable";
 import ChangeRequestsPanel from "@/modules/admin/ui/ChangeRequestsPanel";
 import { getCurrentAdmin, isSuperAdmin, isManager } from "@/modules/admin/auth";
 import { listStores } from "@/modules/admin/repository";
+import {
+  getReviewQueueSummary,
+  listReviewQueue,
+} from "@/modules/catalog/review-queue";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +39,13 @@ export default async function AdminProductsPage() {
   const storeNames = reviewMode
     ? new Map((await listStores().catch(() => [])).map((s) => [s.id, s.name]))
     : new Map<number, string>();
+
+  const [queueSummary, queueItems] = reviewMode
+    ? await Promise.all([
+        getReviewQueueSummary().catch(() => null),
+        listReviewQueue(20).catch(() => []),
+      ])
+    : [null, [] as Awaited<ReturnType<typeof listReviewQueue>>];
 
   const rows = products.map((p) => ({
     id: p.id,
@@ -71,6 +82,38 @@ export default async function AdminProductsPage() {
       {fetchError && (
         <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           Could not load products. Check the database connection.
+        </div>
+      )}
+
+      {reviewMode && queueSummary && queueSummary.totalPending > 0 && (
+        <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-5">
+          <p className="font-bold text-amber-950">Review queue</p>
+          <p className="mt-1 text-sm text-amber-900/80">
+            {queueSummary.totalPending} waiting
+            {queueSummary.oldestAgeHuman
+              ? ` · oldest ${queueSummary.oldestAgeHuman}`
+              : ""}
+            {" · "}
+            {queueSummary.hiddenByEdit} hidden by pending edits
+          </p>
+          {queueItems.length > 0 && (
+            <ul className="mt-3 space-y-1.5 text-sm">
+              {queueItems.map((item) => (
+                <li key={item.id} className="flex flex-wrap justify-between gap-2">
+                  <Link
+                    href={`/admin/products/${item.id}`}
+                    className="font-semibold text-amber-950 hover:underline"
+                  >
+                    {item.name}
+                  </Link>
+                  <span className="text-amber-800/80">
+                    {item.publishState.replace(/_/g, " ")} · waiting{" "}
+                    {item.waitingHuman}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
