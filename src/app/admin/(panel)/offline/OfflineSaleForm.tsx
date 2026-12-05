@@ -11,6 +11,7 @@ export interface CatalogOption {
   id: number;
   name: string;
   category_slug: string;
+  ownerStoreId?: number;
   variants: Array<{
     label: string;
     price: number;
@@ -24,6 +25,11 @@ export interface CategoryOption {
   label: string;
 }
 
+export interface StoreOption {
+  id: number;
+  name: string;
+}
+
 interface LineDraft {
   key: string;
   category: string;
@@ -35,14 +41,26 @@ interface LineDraft {
 interface Props {
   products: CatalogOption[];
   categories: CategoryOption[];
+  stores: StoreOption[];
+  defaultStoreId?: number;
+  lockStore?: boolean;
 }
 
 function newLineKey() {
   return `line-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export default function OfflineSaleForm({ products, categories }: Props) {
+export default function OfflineSaleForm({
+  products,
+  categories,
+  stores,
+  defaultStoreId,
+  lockStore = false,
+}: Props) {
   const router = useRouter();
+  const [storeId, setStoreId] = useState<number | "">(
+    defaultStoreId ?? stores[0]?.id ?? "",
+  );
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
@@ -54,15 +72,22 @@ export default function OfflineSaleForm({ products, categories }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const storeProducts = useMemo(() => {
+    if (typeof storeId !== "number") return products;
+    return products.filter(
+      (p) => p.ownerStoreId == null || p.ownerStoreId === storeId,
+    );
+  }, [products, storeId]);
+
   const productsByCategory = useMemo(() => {
     const map = new Map<string, CatalogOption[]>();
-    for (const p of products) {
+    for (const p of storeProducts) {
       const list = map.get(p.category_slug) ?? [];
       list.push(p);
       map.set(p.category_slug, list);
     }
     return map;
-  }, [products]);
+  }, [storeProducts]);
 
   function updateLine(key: string, patch: Partial<LineDraft>) {
     setLines((prev) =>
@@ -85,7 +110,7 @@ export default function OfflineSaleForm({ products, categories }: Props) {
     return lines.map((l) => {
       const product =
         typeof l.productId === "number"
-          ? products.find((p) => p.id === l.productId)
+          ? storeProducts.find((p) => p.id === l.productId)
           : undefined;
       const variant = product?.variants.find((v) => v.label === l.variantLabel);
       const unit = variant?.price ?? 0;
@@ -96,13 +121,18 @@ export default function OfflineSaleForm({ products, categories }: Props) {
         lineTotal: unit * l.qty,
       };
     });
-  }, [lines, products]);
+  }, [lines, storeProducts]);
 
   const subtotal = pricedPreview.reduce((s, l) => s + l.lineTotal, 0);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (typeof storeId !== "number") {
+      setError("Choose a store.");
+      return;
+    }
 
     const name = customerName.trim();
     const phone = customerPhone.trim().replace(/[\s\-()]/g, "");
@@ -139,6 +169,7 @@ export default function OfflineSaleForm({ products, categories }: Props) {
           customer_email: customerEmail.trim(),
           customer_address: customerAddress.trim(),
           order_note: orderNote.trim(),
+          storeId,
           lines: payloadLines,
         }),
       });
@@ -163,6 +194,34 @@ export default function OfflineSaleForm({ products, categories }: Props) {
           {error}
         </div>
       )}
+
+      <section className="rounded-2xl border border-[#e8eee4] bg-white p-5 space-y-4">
+        <h2 className="font-bold text-[var(--color-dark)]">Store</h2>
+        <select
+          required
+          disabled={lockStore || stores.length <= 1}
+          value={storeId}
+          onChange={(e) => {
+            setStoreId(Number(e.target.value));
+            setLines([
+              {
+                key: newLineKey(),
+                category: "",
+                productId: "",
+                variantLabel: "",
+                qty: 1,
+              },
+            ]);
+          }}
+          className="w-full max-w-md rounded-xl border border-[#e8eee4] px-3 py-2 text-sm outline-none focus:border-[var(--color-primary)] disabled:bg-gray-50"
+        >
+          {stores.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </select>
+      </section>
 
       <section className="rounded-2xl border border-[#e8eee4] bg-white p-5 space-y-4">
         <h2 className="font-bold text-[var(--color-dark)]">Customer</h2>
@@ -243,7 +302,7 @@ export default function OfflineSaleForm({ products, categories }: Props) {
                 : products;
             const product =
               typeof line.productId === "number"
-                ? products.find((p) => p.id === line.productId)
+                ? storeProducts.find((p) => p.id === line.productId)
                 : undefined;
             const variants = product?.variants ?? [];
             const preview = pricedPreview.find((p) => p.key === line.key);
@@ -283,7 +342,7 @@ export default function OfflineSaleForm({ products, categories }: Props) {
                       const id = e.target.value ? Number(e.target.value) : "";
                       const p =
                         typeof id === "number"
-                          ? products.find((x) => x.id === id)
+                          ? storeProducts.find((x) => x.id === id)
                           : undefined;
                       updateLine(line.key, {
                         productId: id,

@@ -380,6 +380,8 @@ export async function getProductPricingBySlug(
  */
 export type DbVariantEntry = {
   productId: number;
+  /** Internal only — never send to customer clients. */
+  ownerStoreId: number;
   variants: Array<{ label: string; price: number; is_available: boolean; stock_qty: number | null }>;
 };
 
@@ -392,23 +394,35 @@ export async function getVariantPricingBySlugs(
     .from(products)
     .where(and(eq(products.publish_state, "live"), inArray(products.slug, slugs)));
   const productIds = rows.map((r) => r.id);
-  const vars = await db
-    .select()
-    .from(product_variants)
-    .where(inArray(product_variants.product_id, productIds))
-    .orderBy(asc(product_variants.sort_order));
+  const vars =
+    productIds.length === 0
+      ? []
+      : await db
+          .select()
+          .from(product_variants)
+          .where(inArray(product_variants.product_id, productIds))
+          .orderBy(asc(product_variants.sort_order));
 
   const idToSlug = new Map(rows.map((r) => [r.id, r.slug]));
   const result = new Map<string, DbVariantEntry>();
   for (const r of rows) {
-    result.set(r.slug, { productId: r.id, variants: [] });
+    result.set(r.slug, {
+      productId: r.id,
+      ownerStoreId: r.owner_store_id,
+      variants: [],
+    });
   }
   for (const v of vars) {
     const slug = idToSlug.get(v.product_id);
     if (slug) {
       const entry = result.get(slug);
       if (entry) {
-        entry.variants.push({ label: v.label, price: v.price, is_available: v.is_available, stock_qty: v.stock_qty ?? null });
+        entry.variants.push({
+          label: v.label,
+          price: v.price,
+          is_available: v.is_available,
+          stock_qty: v.stock_qty ?? null,
+        });
       }
     }
   }

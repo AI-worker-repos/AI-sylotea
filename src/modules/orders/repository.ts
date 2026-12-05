@@ -5,25 +5,50 @@ import { db } from "@/shared/db/client";
 import {
   orders,
   order_lines,
+  order_shipments,
   product_variants,
 } from "@/shared/db/schema";
 import type {
   OrderStatus,
   SaleChannel,
+  OrderShipment,
 } from "@/shared/db/schema";
 import {
   eq,
   and,
   or,
+  asc,
   desc,
   sql,
   ne,
   like,
   count,
   sum,
+  inArray,
 } from "drizzle-orm";
 
-/* ─── Insert a new order (with lines + stock deduction) in a transaction ── */
+/* ─── Insert a new order (shipments + lines + stock) in a transaction ── */
+export interface InsertShipmentInput {
+  storeId: number;
+  shipmentIndex: number;
+  status?: OrderStatus;
+  subtotal: number;
+  deliveryCharge: number;
+  commissionRateBps: number;
+  commissionBase: number;
+  platformShare: number;
+  managerNet: number;
+  saleChannel?: SaleChannel;
+  attemptedBy?: number | null;
+  lines: Array<{
+    productId: number;
+    productName: string;
+    variantLabel: string;
+    unitPrice: number;
+    qty: number;
+  }>;
+}
+
 export interface InsertOrderInput {
   orderRef: string;
   customerName: string;
@@ -44,19 +69,17 @@ export interface InsertOrderInput {
   paymentNote?: string | null;
   /** Admin user id who recorded an offline sale */
   recordedBy?: number | null;
-  lines: Array<{
-    productId: number;
-    productName: string;
-    variantLabel: string;
-    unitPrice: number;
-    qty: number;
-  }>;
+  shipments: InsertShipmentInput[];
 }
 
 export async function insertOrder(input: InsertOrderInput): Promise<void> {
   const saleChannel = input.saleChannel ?? "online";
   const status = input.status ?? "pending";
   const paymentStatus = input.paymentStatus ?? "unpaid";
+
+  if (!input.shipments.length) {
+    throw new Error("Order requires at least one shipment.");
+  }
 
   await db.transaction(async (tx) => {
     const [result] = await tx.insert(orders).values({
@@ -82,43 +105,188 @@ export async function insertOrder(input: InsertOrderInput): Promise<void> {
 
     const orderId = (result as { insertId: number }).insertId;
 
-    if (input.lines.length > 0) {
-      await tx.insert(order_lines).values(
-        input.lines.map((l) => ({
-          order_id: orderId,
-          product_id: l.productId,
-          product_name: l.productName,
-          variant_label: l.variantLabel,
-          unit_price: l.unitPrice,
-          qty: l.qty,
-        })),
-      );
-    }
+    for (const shipment of input.shipments) {
+      const [shipResult] = await tx.insert(order_shipments).values({
+        order_id: orderId,
+        store_id: shipment.storeId,
+        shipment_index: shipment.shipmentIndex,
+        status: shipment.status ?? status,
+        subtotal: shipment.subtotal,
+        delivery_charge: shipment.deliveryCharge,
+        commission_rate_bps_snapshot: shipment.commissionRateBps,
+        commission_base: shipment.commissionBase,
+        platform_share: shipment.platformShare,
+        manager_net: shipment.managerNet,
+        sale_channel: shipment.saleChannel ?? saleChannel,
+        attempted_by: shipment.attemptedBy ?? null,
+      });
+      const shipmentId = (shipResult as { insertId: number }).insertId;
 
-    // Decrement stock for counted variants (stock_qty IS NOT NULL)
-    for (const line of input.lines) {
-      const [variant] = await tx
-        .select({ id: product_variants.id, stock_qty: product_variants.stock_qty })
-        .from(product_variants)
-        .where(
-          and(
-            eq(product_variants.product_id, line.productId),
-            eq(product_variants.label, line.variantLabel),
-          ),
-        )
-        .limit(1);
+      if (shipment.lines.length > 0) {
+        await tx.insert(order_lines).values(
+          shipment.lines.map((l) => ({
+            order_id: orderId,
+            shipment_id: shipmentId,
+            product_id: l.productId,
+            product_name: l.productName,
+            variant_label: l.variantLabel,
+            unit_price: l.unitPrice,
+            qty: l.qty,
+          })),
+        );
+      }
 
-      if (variant && variant.stock_qty !== null) {
-        const newQty = Math.max(0, variant.stock_qty - line.qty);
-        const updateData: Record<string, unknown> = { stock_qty: newQty };
-        if (newQty === 0) updateData.is_available = false;
-        await tx
-          .update(product_variants)
-          .set(updateData)
-          .where(eq(product_variants.id, variant.id));
+      for (const line of shipment.lines) {
+        const [variant] = await tx
+          .select({ id: product_variants.id, stock_qty: product_variants.stock_qty })
+          .from(product_variants)
+          .where(
+            and(
+              eq(product_variants.product_id, line.productId),
+              eq(product_variants.label, line.variantLabel),
+            ),
+          )
+          .limit(1);
+
+        if (variant && variant.stock_qty !== null) {
+          const newQty = Math.max(0, variant.stock_qty - line.qty);
+          const updateData: Record<string, unknown> = { stock_qty: newQty };
+          if (newQty === 0) updateData.is_available = false;
+          await tx
+            .update(product_variants)
+            .set(updateData)
+            .where(eq(product_variants.id, variant.id));
+        }
       }
     }
   });
+}
+
+export async function listShipmentsForOrder(orderId: number): Promise<OrderShipment[]> {
+  return db
+    .select()
+    .from(order_shipments)
+    .where(eq(order_shipments.order_id, orderId))
+    .orderBy(asc(order_shipments.shipment_index));
+}
+
+export async function getShipmentById(id: number): Promise<OrderShipment | null> {
+  const [row] = await db
+    .select()
+    .from(order_shipments)
+    .where(eq(order_shipments.id, id))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function listShipmentsForStore(
+  storeId: number,
+  opts?: { limit?: number },
+): Promise<OrderShipment[]> {
+  return db
+    .select()
+    .from(order_shipments)
+    .where(eq(order_shipments.store_id, storeId))
+    .orderBy(desc(order_shipments.created_at))
+    .limit(opts?.limit ?? 100);
+}
+
+export type ShipmentListRow = OrderShipment & {
+  order_ref: string;
+  customer_name: string;
+  customer_phone: string;
+  district: string;
+  shipment_count: number;
+};
+
+/** Store-scoped shipment list with parent order fields (manager/staff online). */
+export async function listShipmentsWithOrderForStore(
+  storeId: number,
+  opts?: { status?: OrderStatus; limit?: number; offset?: number },
+): Promise<ShipmentListRow[]> {
+  const conditions = [eq(order_shipments.store_id, storeId)];
+  if (opts?.status) conditions.push(eq(order_shipments.status, opts.status));
+
+  const rows = await db
+    .select({
+      shipment: order_shipments,
+      order_ref: orders.order_ref,
+      customer_name: orders.customer_name,
+      customer_phone: orders.customer_phone,
+      district: orders.district,
+    })
+    .from(order_shipments)
+    .innerJoin(orders, eq(order_shipments.order_id, orders.id))
+    .where(and(...conditions))
+    .orderBy(desc(order_shipments.created_at))
+    .limit(opts?.limit ?? 50)
+    .offset(opts?.offset ?? 0);
+
+  if (rows.length === 0) return [];
+
+  const orderIds = [...new Set(rows.map((r) => r.shipment.order_id))];
+  const countRows = await db
+    .select({
+      order_id: order_shipments.order_id,
+      total: count(),
+    })
+    .from(order_shipments)
+    .where(inArray(order_shipments.order_id, orderIds))
+    .groupBy(order_shipments.order_id);
+  const countMap = new Map(countRows.map((r) => [r.order_id, r.total]));
+
+  return rows.map((r) => ({
+    ...r.shipment,
+    order_ref: r.order_ref,
+    customer_name: r.customer_name,
+    customer_phone: r.customer_phone,
+    district: r.district,
+    shipment_count: countMap.get(r.shipment.order_id) ?? 1,
+  }));
+}
+
+export async function getOrderRefById(orderId: number): Promise<string | null> {
+  const [row] = await db
+    .select({ order_ref: orders.order_ref })
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .limit(1);
+  return row?.order_ref ?? null;
+}
+
+export async function updateShipmentStatusRow(
+  shipmentId: number,
+  status: OrderStatus,
+  statusUpdatedBy?: number | null,
+): Promise<boolean> {
+  const [result] = await db
+    .update(order_shipments)
+    .set({
+      status,
+      status_updated_by: statusUpdatedBy ?? null,
+      updated_at: new Date(),
+    })
+    .where(eq(order_shipments.id, shipmentId));
+  return (result as { affectedRows: number }).affectedRows > 0;
+}
+
+export async function setParentOrderStatus(
+  orderId: number,
+  status: OrderStatus,
+  statusUpdatedBy?: number | null,
+): Promise<boolean> {
+  const updateValues: Record<string, unknown> = {
+    status,
+    updated_at: new Date(),
+  };
+  if (statusUpdatedBy !== undefined) {
+    updateValues.status_updated_by = statusUpdatedBy;
+  }
+  const [result] = await db
+    .update(orders)
+    .set(updateValues)
+    .where(eq(orders.id, orderId));
+  return (result as { affectedRows: number }).affectedRows > 0;
 }
 
 /* ─── Get order by ref (admin — full details) ────────────────────── */
@@ -131,12 +299,12 @@ export async function getOrderByRef(ref: string) {
 
   if (!order) return null;
 
-  const lines = await db
-    .select()
-    .from(order_lines)
-    .where(eq(order_lines.order_id, order.id));
+  const [lines, shipments] = await Promise.all([
+    db.select().from(order_lines).where(eq(order_lines.order_id, order.id)),
+    listShipmentsForOrder(order.id),
+  ]);
 
-  return { ...order, lines };
+  return { ...order, lines, shipments };
 }
 
 /* ─── Get order for customer tracking (ref + phone double-verify) ── */
@@ -157,16 +325,31 @@ export async function getOrderByRefAndPhone(ref: string, phone: string) {
 
   if (!order) return null;
 
-  const lines = await db
-    .select({
-      product_name: order_lines.product_name,
-      variant_label: order_lines.variant_label,
-      qty: order_lines.qty,
-    })
-    .from(order_lines)
-    .where(eq(order_lines.order_id, order.id));
+  const [lines, shipments] = await Promise.all([
+    db
+      .select({
+        product_name: order_lines.product_name,
+        variant_label: order_lines.variant_label,
+        qty: order_lines.qty,
+        shipment_id: order_lines.shipment_id,
+      })
+      .from(order_lines)
+      .where(eq(order_lines.order_id, order.id)),
+    listShipmentsForOrder(order.id),
+  ]);
 
-  return { ...order, lines };
+  // Customer-safe shipment view — indexes + status only (no store ids).
+  const publicShipments = shipments.map((s) => ({
+    shipmentIndex: s.shipment_index,
+    status: s.status,
+  }));
+
+  return {
+    ...order,
+    lines,
+    shipmentCount: shipments.length,
+    shipments: publicShipments,
+  };
 }
 
 /* ─── Update order status (and optionally admin note) ───────────── */

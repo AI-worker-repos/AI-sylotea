@@ -40,6 +40,7 @@ export async function POST(request: NextRequest) {
       total: result.total,
       subtotal: result.subtotal,
       deliveryCharge: result.deliveryCharge,
+      shipmentCount: result.shipmentCount,
       items: result.items,
       invoiceToken: result.invoiceToken,
     });

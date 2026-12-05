@@ -5,8 +5,8 @@
 -- NOT required for a working store. Skip on production fresh installs unless
 -- you want sample online COD rows for admin UI testing.
 --
--- product_id values match auto-increment IDs from 002_catalog_seed.sql
--- (products inserted in fixed order). Line snapshots keep historical names/prices.
+-- Run 3: each order has one house-store shipment with commission snapshot 0 bps.
+-- product_id values match auto-increment IDs from 002_catalog_seed.sql.
 --
 -- Fresh-install order: 001_schema.sql → 002_catalog_seed.sql → this file
 -- ═══════════════════════════════════════════════════════════════════════════
@@ -85,40 +85,61 @@ VALUES
    NULL,'online',NULL,NULL,'2026-11-12 13:01:26','2026-11-12 18:01:26');
 
 
+-- ── order_shipments (one house-store shipment per demo order) ─────────────────
+
+INSERT IGNORE INTO `order_shipments`
+  (`id`,`order_id`,`store_id`,`shipment_index`,`status`,
+   `subtotal`,`delivery_charge`,
+   `commission_rate_bps_snapshot`,`commission_base`,`platform_share`,`manager_net`,
+   `sale_channel`,`attempted_by`,`status_updated_by`,`created_at`,`updated_at`)
+VALUES
+  (1, 1, 1, 1, 'pending', 1575, 120, 0, 1575, 0, 1575, 'online', NULL, NULL, '2026-11-10 14:05:55','2026-11-10 14:05:55'),
+  (2, 2, 1, 1, 'processing', 200, 150, 0, 200, 0, 200, 'online', NULL, NULL, '2026-11-11 06:11:27','2026-11-11 18:05:14'),
+  (3, 3, 1, 1, 'pending', 3394, 0, 0, 3394, 0, 3394, 'online', NULL, NULL, '2026-11-11 21:15:58','2026-11-11 21:15:58'),
+  (4, 4, 1, 1, 'pending', 3975, 0, 0, 3975, 0, 3975, 'online', NULL, NULL, '2026-11-11 21:31:08','2026-11-11 21:31:08'),
+  (5, 5, 1, 1, 'pending', 2915, 130, 0, 2915, 0, 2915, 'online', NULL, NULL, '2026-11-11 21:43:54','2026-11-11 21:43:54'),
+  (6, 6, 1, 1, 'pending', 14700, 0, 0, 14700, 0, 14700, 'online', NULL, NULL, '2026-11-11 22:09:08','2026-11-11 22:09:08'),
+  (7, 7, 1, 1, 'pending', 875, 100, 0, 875, 0, 875, 'online', NULL, NULL, '2026-11-11 22:20:13','2026-11-11 22:20:13'),
+  (8, 8, 1, 1, 'pending', 7058, 0, 0, 7058, 0, 7058, 'online', NULL, NULL, '2026-11-12 02:41:21','2026-11-12 07:48:22'),
+  (9, 9, 1, 1, 'pending', 95, 100, 0, 95, 0, 95, 'online', NULL, NULL, '2026-11-12 02:56:54','2026-11-12 07:56:55'),
+  (10,10,1, 1, 'pending', 670, 130, 0, 670, 0, 670, 'online', NULL, NULL, '2026-11-12 13:01:26','2026-11-12 18:01:26');
+
+
 -- ── order_lines ───────────────────────────────────────────────────────────────
 
 INSERT IGNORE INTO `order_lines`
-  (`id`,`order_id`,`product_id`,`product_name`,`variant_label`,`unit_price`,`qty`)
+  (`id`,`order_id`,`shipment_id`,`product_id`,`product_name`,`variant_label`,`unit_price`,`qty`)
 VALUES
-  (1,  1, 33, 'Maryam Date',            '1kg',  800, 1),
-  (2,  1, 32, 'Ajwa Date',              '500g', 700, 1),
-  (3,  1, 36, 'Date Palm',              '250g',  75, 1),
-  (4,  2,  1, 'Black Tea',              '250g', 200, 1),
-  (5,  3,  1, 'Black Tea',              '1kg',  800, 1),
-  (6,  3,  3, 'Masala Tea',             '1kg', 1000, 1),
-  (7,  3, 12, 'Cashew Nut',             '1kg',  500, 1),
-  (8,  3, 14, 'Roasted Chinese Almonds','500g', 547, 2),
-  (9,  4,  4, 'Cloves',                 '100g', 175, 1),
-  (10, 4,  5, 'Cardamom',               '1kg', 3800, 1),
-  (11, 5, 12, 'Cashew Nut',             '250g', 125, 1),
-  (12, 5, 15, 'Raw Chinese Almonds',    '500g', 110, 1),
-  (13, 5, 16, 'Pistachio Nuts',         '1kg',  670, 4),
-  (14, 6,  2, 'Green Tea',              '1kg', 3500, 1),
-  (15, 6,  3, 'Masala Tea',             '1kg', 1000, 1),
-  (16, 6, 27, 'Red Sugar',              '5kg', 1700, 6),
-  (17, 7,  2, 'Green Tea',              '250g', 875, 1),
-  (18, 8,  2, 'Green Tea',              '1kg', 3500, 2),
-  (19, 8,  9, 'Cinnamon',               '100g',  58, 1),
-  (20, 9,  6, 'Nutmeg',                 '100g',  95, 1),
-  (21, 10, 16, 'Pistachio Nuts',        '1kg',  670, 1);
+  (1,  1, 1, 33, 'Maryam Date',            '1kg',  800, 1),
+  (2,  1, 1, 32, 'Ajwa Date',              '500g', 700, 1),
+  (3,  1, 1, 36, 'Date Palm',              '250g',  75, 1),
+  (4,  2, 2,  1, 'Black Tea',              '250g', 200, 1),
+  (5,  3, 3,  1, 'Black Tea',              '1kg',  800, 1),
+  (6,  3, 3,  3, 'Masala Tea',             '1kg', 1000, 1),
+  (7,  3, 3, 12, 'Cashew Nut',             '1kg',  500, 1),
+  (8,  3, 3, 14, 'Roasted Chinese Almonds','500g', 547, 2),
+  (9,  4, 4,  4, 'Cloves',                 '100g', 175, 1),
+  (10, 4, 4,  5, 'Cardamom',               '1kg', 3800, 1),
+  (11, 5, 5, 12, 'Cashew Nut',             '250g', 125, 1),
+  (12, 5, 5, 15, 'Raw Chinese Almonds',    '500g', 110, 1),
+  (13, 5, 5, 16, 'Pistachio Nuts',         '1kg',  670, 4),
+  (14, 6, 6,  2, 'Green Tea',              '1kg', 3500, 1),
+  (15, 6, 6,  3, 'Masala Tea',             '1kg', 1000, 1),
+  (16, 6, 6, 27, 'Red Sugar',              '5kg', 1700, 6),
+  (17, 7, 7,  2, 'Green Tea',              '250g', 875, 1),
+  (18, 8, 8,  2, 'Green Tea',              '1kg', 3500, 2),
+  (19, 8, 8,  9, 'Cinnamon',               '100g',  58, 1),
+  (20, 9, 9,  6, 'Nutmeg',                 '100g',  95, 1),
+  (21, 10,10, 16, 'Pistachio Nuts',        '1kg',  670, 1);
 
 
-ALTER TABLE `orders`      AUTO_INCREMENT = 11;
-ALTER TABLE `order_lines` AUTO_INCREMENT = 22;
+ALTER TABLE `orders`          AUTO_INCREMENT = 11;
+ALTER TABLE `order_shipments` AUTO_INCREMENT = 11;
+ALTER TABLE `order_lines`     AUTO_INCREMENT = 22;
 
 SET FOREIGN_KEY_CHECKS = 1;
 
--- Expected: orders=10, order_lines=21
 SELECT
-  (SELECT COUNT(*) FROM `orders`)      AS orders,
+  (SELECT COUNT(*) FROM `orders`) AS orders,
+  (SELECT COUNT(*) FROM `order_shipments`) AS shipments,
   (SELECT COUNT(*) FROM `order_lines`) AS order_lines;

@@ -59,10 +59,11 @@ describe("run 1 permissions and ownership", () => {
         expect(seed).toContain(`('${role}', '${permission}')`);
       }
     }
-    // Run 2 grants staff stock.request + products.submit_edit (suggestions).
+    // Run 2–3: staff stock/edit suggestions + offline.record.
     expect(ROLE_PERMISSIONS.staff).toEqual([
       "stock.request",
       "products.submit_edit",
+      "offline.record",
     ]);
   });
 });

@@ -3,6 +3,7 @@ import { getCurrentAdmin, isManager } from "@/modules/admin/auth";
 import { listUsersByStore } from "@/modules/admin/repository";
 import StaffCreateForm from "./StaffCreateForm";
 import StaffActiveButton from "./StaffActiveButton";
+import StaffOnlineGrantButton from "@/modules/admin/ui/StaffOnlineGrantButton";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ export default async function StaffPage() {
               <th className="px-4 py-3">Name</th>
               <th className="px-4 py-3">Username</th>
               <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3">Online orders</th>
               <th className="px-4 py-3 text-right"> </th>
             </tr>
           </thead>
@@ -43,6 +45,12 @@ export default async function StaffPage() {
                 <td className="px-4 py-3 font-semibold text-[var(--color-dark)]">{u.name}</td>
                 <td className="px-4 py-3 text-gray-600">{u.username}</td>
                 <td className="px-4 py-3 text-gray-600">{u.is_active ? "Active" : "Inactive"}</td>
+                <td className="px-4 py-3">
+                  <StaffOnlineGrantButton
+                    userId={u.id}
+                    canManageOnlineOrders={u.can_manage_online_orders}
+                  />
+                </td>
                 <td className="px-4 py-3 text-right">
                   <StaffActiveButton userId={u.id} isActive={u.is_active} />
                 </td>
@@ -50,7 +58,7 @@ export default async function StaffPage() {
             ))}
             {staff.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-4 py-8 text-center text-gray-500">
+                <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
                   No staff yet.
                 </td>
               </tr>

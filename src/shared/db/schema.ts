@@ -235,20 +235,112 @@ export const ORDER_STATUSES: OrderStatus[] = [
 ];
 export const SALE_CHANNELS: SaleChannel[] = ["online", "offline"];
 
+/* ─── order_shipments (sub-orders per store) ─────────────────────── */
+export const order_shipments = mysqlTable(
+  "order_shipments",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    order_id: int("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    /** Internal owner. Never shown on customer surfaces. */
+    store_id: int("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    /** 1-based index for customer "Shipment N of M". */
+    shipment_index: int("shipment_index").notNull(),
+    status: mysqlEnum("status", [
+      "pending",
+      "confirmed",
+      "processing",
+      "shipped",
+      "delivered",
+      "cancelled",
+    ])
+      .notNull()
+      .default("pending"),
+    subtotal: int("subtotal").notNull(),
+    delivery_charge: int("delivery_charge").notNull().default(0),
+    commission_rate_bps_snapshot: int("commission_rate_bps_snapshot").notNull().default(0),
+    commission_base: int("commission_base").notNull().default(0),
+    platform_share: int("platform_share").notNull().default(0),
+    manager_net: int("manager_net").notNull().default(0),
+    sale_channel: mysqlEnum("sale_channel", ["online", "offline"])
+      .notNull()
+      .default("online"),
+    attempted_by: int("attempted_by"),
+    status_updated_by: int("status_updated_by"),
+    created_at: datetime("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updated_at: datetime("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .$onUpdateFn(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("uq_order_shipment_index").on(t.order_id, t.shipment_index),
+    index("idx_shipments_order").on(t.order_id),
+    index("idx_shipments_store_status").on(t.store_id, t.status),
+  ],
+);
+
+export type OrderShipment = typeof order_shipments.$inferSelect;
+
 /* ─── order_lines ────────────────────────────────────────────────── */
-export const order_lines = mysqlTable("order_lines", {
-  id: int("id").autoincrement().primaryKey(),
-  order_id: int("order_id")
-    .notNull()
-    .references(() => orders.id, { onDelete: "cascade" }),
-  product_id: int("product_id").notNull(),
-  product_name: varchar("product_name", { length: 200 }).notNull(),
-  variant_label: varchar("variant_label", { length: 50 }).notNull(),
-  unit_price: int("unit_price").notNull(),
-  qty: int("qty").notNull(),
-});
+export const order_lines = mysqlTable(
+  "order_lines",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    order_id: int("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    shipment_id: int("shipment_id")
+      .notNull()
+      .references(() => order_shipments.id, { onDelete: "cascade" }),
+    product_id: int("product_id").notNull(),
+    product_name: varchar("product_name", { length: 200 }).notNull(),
+    variant_label: varchar("variant_label", { length: 50 }).notNull(),
+    unit_price: int("unit_price").notNull(),
+    qty: int("qty").notNull(),
+  },
+  (t) => [index("idx_order_lines_shipment").on(t.shipment_id)],
+);
 
 export type OrderLine = typeof order_lines.$inferSelect;
+
+/* ─── store_delivery_rates ───────────────────────────────────────── */
+export const DELIVERY_ZONES = [
+  "sylhet-city",
+  "sylhet-division",
+  "dhaka",
+  "chittagong",
+  "standard",
+] as const;
+export type DbDeliveryZone = (typeof DELIVERY_ZONES)[number];
+
+export const store_delivery_rates = mysqlTable(
+  "store_delivery_rates",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    store_id: int("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    zone: mysqlEnum("zone", [
+      "sylhet-city",
+      "sylhet-division",
+      "dhaka",
+      "chittagong",
+      "standard",
+    ]).notNull(),
+    charge_bdt: int("charge_bdt").notNull().default(0),
+    /** 0 = no free delivery; applies to this store's merchandise subtotal only. */
+    free_delivery_threshold_bdt: int("free_delivery_threshold_bdt").notNull().default(0),
+  },
+  (t) => [uniqueIndex("uq_store_zone").on(t.store_id, t.zone)],
+);
+
+export type StoreDeliveryRate = typeof store_delivery_rates.$inferSelect;
 
 /* ─── admin_users ────────────────────────────────────────────────── */
 export const ADMIN_ROLES = ["admin", "manager", "staff"] as const;
@@ -265,6 +357,8 @@ export const admin_users = mysqlTable(
     /** Null for platform admins. Required for managers and staff. */
     store_id: int("store_id").references(() => stores.id, { onDelete: "restrict" }),
     is_active: boolean("is_active").notNull().default(true),
+    /** Staff per-user grant for online shipment visibility (locked §13.11). */
+    can_manage_online_orders: boolean("can_manage_online_orders").notNull().default(false),
     created_by: int("created_by"),
     created_at: datetime("created_at")
       .notNull()

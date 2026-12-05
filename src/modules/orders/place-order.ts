@@ -1,11 +1,11 @@
 /**
- * Place online COD order — application use case.
+ * Place online COD order — application use case (Run 3: multi-store shipments).
  * HTTP routes stay thin: parse request → call this → map result to Response.
  */
 
 import { ZodError } from "zod";
 import { orderBodySchema } from "@/modules/orders/order-schema";
-import { computeDeliveryCharge } from "@/shared/config/delivery";
+import { getDeliveryZone } from "@/shared/config/delivery";
 import { sendOrderEmails } from "@/modules/communications/email";
 import {
   resendApiKey,
@@ -23,6 +23,21 @@ import { createAndStoreInvoice } from "@/modules/media/create-and-store-invoice"
 import { buildInvoiceToken } from "@/modules/media/invoice-token";
 import { getProductBySlug as staticGetBySlug } from "@/modules/catalog/seed/products";
 import { createRateLimiter } from "@/shared/lib/rate-limit";
+import { splitCartByStore, type PricedLine } from "@/modules/orders/split-cart";
+import {
+  computeMultiStoreTotals,
+  type StoreDeliveryRateRow,
+} from "@/modules/orders/multi-store-totals";
+import { computeCommissionSnapshot } from "@/modules/orders/commission-snapshot";
+import {
+  getStoreRateForZone,
+  hasCompleteDeliveryRates,
+} from "@/modules/orders/delivery-rates";
+import {
+  hasAcceptedCommission,
+  HOUSE_STORE_ID,
+} from "@/modules/admin/commissions/channel-gate";
+import { getAcceptedCommission } from "@/modules/admin/commissions/repository";
 
 const isRateLimited = createRateLimiter({
   windowMs: 60_000,
@@ -69,6 +84,7 @@ export type PlaceOrderSuccess = {
   total: number;
   subtotal: number;
   deliveryCharge: number;
+  shipmentCount: number;
   items: Array<{
     dbProductId: number;
     name: string;
@@ -83,7 +99,6 @@ export type PlaceOrderFailure = {
   ok: false;
   status: number;
   error: string;
-  /** Silent bot success (honeypot) */
   honeypotSuccess?: boolean;
 };
 
@@ -137,53 +152,37 @@ export async function placeOrder(input: {
     lines,
   } = parsed;
 
-  const pricedLines: Array<{
-    dbProductId: number;
-    name: string;
-    variantLabel: string;
-    price: number;
-    qty: number;
-  }> = [];
+  const pricedLines: PricedLine[] = [];
+  const responseItems: PlaceOrderSuccess["items"] = [];
 
   const slugs = lines.map((l) => l.slug).filter(Boolean) as string[];
   let dbPricingMap: Map<string, DbVariantEntry> = new Map();
   try {
     dbPricingMap = await getVariantPricingBySlugs(slugs);
   } catch (dbErr) {
-    console.warn(
-      "[orders] DB pricing lookup failed, falling back to static data:",
-      dbErr,
-    );
+    console.warn("[orders] DB pricing lookup failed:", dbErr);
+    return {
+      ok: false,
+      status: 503,
+      error: "Catalog unavailable. Please try again shortly.",
+    };
   }
 
   for (const line of lines) {
     const staticP = staticGetBySlug(line.slug);
     const dbEntry = line.slug ? dbPricingMap.get(line.slug) : undefined;
-    let variantList: Array<{ label: string; price: number }> | undefined;
-    let productName: string;
-    let dbProductId: number;
-    let isDbVariant = false;
 
-    if (dbEntry && dbEntry.variants.length > 0) {
-      variantList = dbEntry.variants;
-      productName = staticP?.name ?? line.slug;
-      dbProductId = dbEntry.productId;
-      isDbVariant = true;
-    } else {
-      if (!staticP) {
-        return {
-          ok: false,
-          status: 400,
-          error:
-            "One or more products could not be found. Please refresh and try again.",
-        };
-      }
-      variantList = staticP.variants;
-      productName = staticP.name;
-      dbProductId = line.productId;
+    if (!dbEntry || dbEntry.variants.length === 0) {
+      return {
+        ok: false,
+        status: 400,
+        error:
+          "One or more products are unavailable. Please refresh your cart and try again.",
+      };
     }
 
-    const variant = variantList.find((v) => v.label === line.variantLabel);
+    const productName = staticP?.name ?? line.slug;
+    const variant = dbEntry.variants.find((v) => v.label === line.variantLabel);
     if (!variant) {
       return {
         ok: false,
@@ -193,43 +192,123 @@ export async function placeOrder(input: {
       };
     }
 
-    if (isDbVariant) {
-      const dbVariant = dbEntry!.variants.find(
-        (v) => v.label === line.variantLabel,
-      );
-      if (dbVariant) {
-        const qty = Math.max(1, Math.floor(line.qty));
-        if (
-          !dbVariantHasEnough(
-            {
-              is_available: dbVariant.is_available,
-              stock_qty: dbVariant.stock_qty,
-            },
-            qty,
-          )
-        ) {
-          return {
-            ok: false,
-            status: 409,
-            error: `"${productName}" (${dbVariant.label}) is currently out of stock or has insufficient quantity. Please update your cart and try again.`,
-          };
-        }
-      }
+    const qty = Math.max(1, Math.floor(line.qty));
+    if (
+      !dbVariantHasEnough(
+        {
+          is_available: variant.is_available,
+          stock_qty: variant.stock_qty,
+        },
+        qty,
+      )
+    ) {
+      return {
+        ok: false,
+        status: 409,
+        error: `"${productName}" (${variant.label}) is currently out of stock or has insufficient quantity. Please update your cart and try again.`,
+      };
     }
 
     pricedLines.push({
-      dbProductId,
+      productId: dbEntry.productId,
       name: productName,
       variantLabel: variant.label,
       price: variant.price,
-      qty: Math.max(1, Math.floor(line.qty)),
+      qty,
+      ownerStoreId: dbEntry.ownerStoreId,
+    });
+    responseItems.push({
+      dbProductId: dbEntry.productId,
+      name: productName,
+      variantLabel: variant.label,
+      price: variant.price,
+      qty,
     });
   }
 
-  const subtotal = pricedLines.reduce((s, l) => s + l.price * l.qty, 0);
-  const deliveryCharge = computeDeliveryCharge(district, upazila, subtotal);
-  const total = subtotal + deliveryCharge;
+  const groups = splitCartByStore(pricedLines);
+  const zone = getDeliveryZone(district, upazila);
+
+  for (const g of groups) {
+    if (!(await hasAcceptedCommission(g.storeId, "online"))) {
+      return {
+        ok: false,
+        status: 403,
+        error:
+          "One or more items cannot be sold online right now. Please remove unavailable items and try again.",
+      };
+    }
+    if (!(await hasCompleteDeliveryRates(g.storeId))) {
+      return {
+        ok: false,
+        status: 503,
+        error:
+          "Delivery is not configured for one or more items. Please try again later.",
+      };
+    }
+  }
+
+  const ratesByStore = new Map<number, StoreDeliveryRateRow>();
+  for (const g of groups) {
+    const rate = await getStoreRateForZone(g.storeId, zone);
+    if (!rate) {
+      return {
+        ok: false,
+        status: 503,
+        error:
+          "Delivery is not configured for one or more items. Please try again later.",
+      };
+    }
+    ratesByStore.set(g.storeId, {
+      storeId: g.storeId,
+      zone,
+      chargeBdt: rate.charge_bdt,
+      freeDeliveryThresholdBdt: rate.free_delivery_threshold_bdt,
+    });
+  }
+
+  let totals;
+  try {
+    totals = computeMultiStoreTotals(groups, zone, ratesByStore);
+  } catch {
+    return {
+      ok: false,
+      status: 503,
+      error: "Could not compute delivery. Please try again later.",
+    };
+  }
+
+  const shipmentInputs = [];
+  for (const g of groups) {
+    const shipTotals = totals.shipments.find((s) => s.storeId === g.storeId)!;
+    let rateBps = 0;
+    if (g.storeId !== HOUSE_STORE_ID) {
+      const accepted = await getAcceptedCommission(g.storeId, "online");
+      rateBps = accepted?.rate_bps ?? 0;
+    }
+    const snap = computeCommissionSnapshot(g.merchandiseSubtotal, rateBps);
+    shipmentInputs.push({
+      storeId: g.storeId,
+      shipmentIndex: g.shipmentIndex,
+      subtotal: g.merchandiseSubtotal,
+      deliveryCharge: shipTotals.deliveryCharge,
+      commissionRateBps: snap.rateBps,
+      commissionBase: snap.commissionBase,
+      platformShare: snap.platformShare,
+      managerNet: snap.managerNet,
+      saleChannel: "online" as const,
+      lines: g.lines.map((l) => ({
+        productId: l.productId,
+        productName: l.name,
+        variantLabel: l.variantLabel,
+        unitPrice: l.price,
+        qty: l.qty,
+      })),
+    });
+  }
+
   const orderRef = generateOrderRef();
+  const { subtotal, deliveryCharge, total, shipmentCount } = totals;
 
   try {
     await insertOrder({
@@ -245,16 +324,18 @@ export async function placeOrder(input: {
       subtotal,
       deliveryCharge,
       total,
-      lines: pricedLines.map((l) => ({
-        productId: l.dbProductId,
-        productName: l.name,
-        variantLabel: l.variantLabel,
-        unitPrice: l.price,
-        qty: l.qty,
-      })),
+      saleChannel: "online",
+      status: "pending",
+      shipments: shipmentInputs,
     });
   } catch (dbErr) {
     console.error("[orders] DB persist failed:", dbErr);
+    return {
+      ok: false,
+      status: 500,
+      error:
+        "We could not save your order. Please try again or contact us directly.",
+    };
   }
 
   const apiKey = resendApiKey;
@@ -285,7 +366,13 @@ export async function placeOrder(input: {
     upazila,
     address: customer_address,
     orderNote: order_note ?? "",
-    lines: pricedLines,
+    lines: responseItems.map((l) => ({
+      dbProductId: l.dbProductId,
+      name: l.name,
+      variantLabel: l.variantLabel,
+      price: l.price,
+      qty: l.qty,
+    })),
     subtotal,
     deliveryCharge,
     total,
@@ -315,7 +402,13 @@ export async function placeOrder(input: {
         upazila,
         address: customer_address,
         orderNote: order_note,
-        lines: pricedLines,
+        lines: responseItems.map((l) => ({
+          dbProductId: l.dbProductId,
+          name: l.name,
+          variantLabel: l.variantLabel,
+          price: l.price,
+          qty: l.qty,
+        })),
         subtotal,
         deliveryCharge,
         total,
@@ -346,7 +439,8 @@ export async function placeOrder(input: {
     total,
     subtotal,
     deliveryCharge,
-    items: pricedLines,
+    shipmentCount,
+    items: responseItems,
     invoiceToken,
   };
 }

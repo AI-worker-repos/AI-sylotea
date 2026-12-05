@@ -22,7 +22,11 @@ export const PERMISSIONS = [
   "stock.update_direct",
   "stock.request",
   "stock.approve_staff",
+  "delivery.manage_own",
   "orders.manage",
+  "orders.read_own_shipments",
+  "orders.update_own_shipments",
+  "offline.record",
   "audit.read",
 ] as const;
 
@@ -39,7 +43,9 @@ export const ROLE_PERMISSIONS: Record<AdminRole, readonly Permission[]> = {
     "catalog.write",
     "commissions.offer",
     "stock.update_direct",
+    "delivery.manage_own",
     "orders.manage",
+    "offline.record",
     "audit.read",
   ],
   manager: [
@@ -53,8 +59,16 @@ export const ROLE_PERMISSIONS: Record<AdminRole, readonly Permission[]> = {
     "commissions.respond",
     "stock.update_direct",
     "stock.approve_staff",
+    "delivery.manage_own",
+    "orders.read_own_shipments",
+    "orders.update_own_shipments",
+    "offline.record",
   ],
-  staff: ["stock.request", "products.submit_edit"],
+  staff: [
+    "stock.request",
+    "products.submit_edit",
+    "offline.record",
+  ],
 };
 
 export function can(
@@ -63,6 +77,19 @@ export function can(
 ): boolean {
   if (role === "bootstrap") return false;
   return ROLE_PERMISSIONS[role].includes(permission);
+}
+
+/** Staff online-order access needs the per-user flag in addition to role. */
+export function canAccessOnlineShipments(actor: {
+  role: AdminRole | "bootstrap";
+  canManageOnlineOrders?: boolean;
+}): boolean {
+  if (actor.role === "admin") return can(actor.role, "orders.manage");
+  if (actor.role === "manager") return can(actor.role, "orders.read_own_shipments");
+  if (actor.role === "staff") {
+    return Boolean(actor.canManageOnlineOrders);
+  }
+  return false;
 }
 
 export function resolveStaffStoreId(

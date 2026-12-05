@@ -86,7 +86,9 @@ INSERT IGNORE INTO `role_permissions` (`role`, `permission`) VALUES
   ('admin', 'catalog.write'),
   ('admin', 'commissions.offer'),
   ('admin', 'stock.update_direct'),
+  ('admin', 'delivery.manage_own'),
   ('admin', 'orders.manage'),
+  ('admin', 'offline.record'),
   ('admin', 'audit.read'),
   ('manager', 'staff.create'),
   ('manager', 'products.read_own'),
@@ -98,19 +100,26 @@ INSERT IGNORE INTO `role_permissions` (`role`, `permission`) VALUES
   ('manager', 'commissions.respond'),
   ('manager', 'stock.update_direct'),
   ('manager', 'stock.approve_staff'),
+  ('manager', 'delivery.manage_own'),
+  ('manager', 'orders.read_own_shipments'),
+  ('manager', 'orders.update_own_shipments'),
+  ('manager', 'offline.record'),
   ('staff', 'stock.request'),
-  ('staff', 'products.submit_edit');
+  ('staff', 'products.submit_edit'),
+  ('staff', 'offline.record');
 
--- House store: accepted 0 bps on both channels so the seeded catalog stays sellable
--- without a manual accept click after rebuild (Run 2 default).
--- offered_by=1 is a placeholder; real admin id is assigned at /admin/setup.
--- These rows are inserted only after an admin exists — see note below.
--- For fresh installs before setup, products default publish_state=live via column
--- default when INSERT sets is_active=1; commission gate treats store 1 as accepted
--- in application code until seed rows exist. Seed rows use offered_by NULL-safe:
--- we insert with offered_by referencing a synthetic note; skip if no admin yet.
--- Application bootstrap: hasAcceptedCommission(storeId=1) returns true for both
--- channels even without rows (see commissions/channel-gate.ts).
+-- House store: commission gate treats store id 1 as accepted in app code
+-- (see commissions/channel-gate.ts).
+
+-- House store delivery rates (today's global zone charges + ৳3000 free threshold).
+INSERT IGNORE INTO `store_delivery_rates`
+  (`store_id`, `zone`, `charge_bdt`, `free_delivery_threshold_bdt`)
+VALUES
+  (1, 'sylhet-city', 60, 3000),
+  (1, 'sylhet-division', 100, 3000),
+  (1, 'dhaka', 120, 3000),
+  (1, 'chittagong', 130, 3000),
+  (1, 'standard', 150, 3000);
 
 
 

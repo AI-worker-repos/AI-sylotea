@@ -60,12 +60,14 @@ function CheckoutSummary({
   total,
   district,
   upazila,
+  shipmentCount,
 }: {
   subtotal: number;
   deliveryCharge: number;
   total: number;
   district: string;
   upazila: string;
+  shipmentCount: number;
 }) {
   const { lines } = useCartStore();
   const estimate = district ? getDeliveryEstimate(district, upazila) : null;
@@ -75,6 +77,7 @@ function CheckoutSummary({
       <h2 className="text-lg font-bold text-[var(--color-dark)]">Order summary</h2>
       <p className="mt-1 text-sm text-gray-500">
         {lines.reduce((s, l) => s + l.qty, 0)} item{lines.reduce((s, l) => s + l.qty, 0) !== 1 ? "s" : ""}
+        {shipmentCount > 1 ? ` · ${shipmentCount} shipments` : ""}
       </p>
 
       <ul className="mt-4 space-y-2 border-t border-[#d5ddd0] pt-4">
@@ -103,11 +106,16 @@ function CheckoutSummary({
           <span className="font-semibold text-[var(--color-dark)]">{formatPrice(subtotal)}</span>
         </div>
         <div className="flex justify-between text-gray-600">
-          <span>Delivery</span>
+          <span>Delivery{shipmentCount > 1 ? " (summed)" : ""}</span>
           <span className={`font-semibold ${deliveryCharge === 0 ? "text-green-600" : "text-[var(--color-dark)]"}`}>
             {deliveryCharge === 0 ? "FREE" : formatPrice(deliveryCharge)}
           </span>
         </div>
+        {shipmentCount > 1 && (
+          <p className="text-xs text-gray-500">
+            Items may arrive in separate shipments.
+          </p>
+        )}
         {estimate && (
           <p className="text-xs text-gray-500">
             Estimated: {estimate}
@@ -198,11 +206,68 @@ export default function CheckoutForm() {
     return dist ? dist.upazilas : [];
   }, [districts, form.district]);
 
-  /* Totals derived from current district/upazila selection */
-  const totals = useMemo(
+  /* Conservative estimate until address quote loads */
+  const fallbackTotals = useMemo(
     () => computeOrderTotals(lines, form.district, form.upazila),
     [lines, form.district, form.upazila],
   );
+  const [quote, setQuote] = useState<{
+    deliveryCharge: number;
+    subtotal: number;
+    total: number;
+    shipmentCount: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!form.district || !form.upazila || lines.length === 0) {
+      setQuote(null);
+      return;
+    }
+    const controller = new AbortController();
+    const linesParam = lines
+      .map(
+        (l) =>
+          `${encodeURIComponent(l.slug)}:${encodeURIComponent(l.variantLabel)}:${l.qty}`,
+      )
+      .join(",");
+    const url =
+      `/api/checkout/delivery-quote?district=${encodeURIComponent(form.district)}` +
+      `&upazila=${encodeURIComponent(form.upazila)}&lines=${linesParam}`;
+    fetch(url, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) {
+          setQuote(null);
+          return;
+        }
+        const data = (await res.json()) as {
+          deliveryCharge: number;
+          subtotal: number;
+          total: number;
+          shipmentCount: number;
+        };
+        setQuote({
+          deliveryCharge: data.deliveryCharge,
+          subtotal: data.subtotal,
+          total: data.total,
+          shipmentCount: data.shipmentCount,
+        });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setQuote(null);
+      });
+    return () => controller.abort();
+  }, [form.district, form.upazila, lines]);
+
+  const totals = quote
+    ? {
+        subtotal: quote.subtotal,
+        deliveryCharge: quote.deliveryCharge,
+        total: quote.total,
+        isFreeDelivery: quote.deliveryCharge === 0,
+        remainingForFreeDelivery: 0,
+        shipmentCount: quote.shipmentCount,
+      }
+    : { ...fallbackTotals, shipmentCount: 1 };
 
   // While sending, keep rendering the form (spinner state) even if cart was just cleared
   if (!mounted || (lines.length === 0 && status === "idle")) return <div className="min-h-[40vh]" aria-hidden="true" />;
@@ -277,6 +342,7 @@ export default function CheckoutForm() {
         subtotal?: number;
         items?: { name: string; variantLabel: string; qty: number; price: number }[];
         invoiceToken?: string | null;
+        shipmentCount?: number;
       };
       try {
         data = rawBody ? (JSON.parse(rawBody) as typeof data) : {};
@@ -309,6 +375,7 @@ export default function CheckoutForm() {
           subtotal: data.subtotal ?? totals.subtotal,
           deliveryCharge: data.deliveryCharge ?? totals.deliveryCharge,
           total: data.total ?? totals.total,
+          shipmentCount: data.shipmentCount ?? totals.shipmentCount,
           placedAt: new Date().toISOString(),
           invoiceToken: data.invoiceToken ?? null,
         }),
@@ -599,6 +666,7 @@ export default function CheckoutForm() {
         total={totals.total}
         district={form.district}
         upazila={form.upazila}
+        shipmentCount={totals.shipmentCount}
       />
     </div>
   );

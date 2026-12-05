@@ -102,10 +102,12 @@ export async function POST(request: NextRequest) {
         division: order2.division,
         created_at: order2.created_at,
         lines: order2.lines,
+        shipmentCount: order2.shipmentCount,
+        shipments: order2.shipments,
       });
     }
 
-    // Return only safe, customer-visible fields
+    // Return only safe, customer-visible fields (no store ids/names)
     return NextResponse.json({
       order_ref: order.order_ref,
       status: order.status,
@@ -113,6 +115,8 @@ export async function POST(request: NextRequest) {
       division: order.division,
       created_at: order.created_at,
       lines: order.lines,
+      shipmentCount: order.shipmentCount,
+      shipments: order.shipments,
     });
   } catch (err) {
     console.error("[track] DB error:", err);

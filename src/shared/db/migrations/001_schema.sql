@@ -14,10 +14,12 @@
 --   5. product_variants         → FK products(id) CASCADE
 --   6. catalog_change_requests  → FK admin_users(id)
 --   7. commission_rate_versions → FK stores(id), admin_users(id)
---   8. orders
---   9. order_lines              → FK orders(id) CASCADE
---  10. role_permissions
---  11. audit_log                (append-only; triggers reject UPDATE/DELETE)
+--   8. store_delivery_rates     → FK stores(id)
+--   9. orders
+--  10. order_shipments          → FK orders, stores, admin_users
+--  11. order_lines              → FK orders, order_shipments
+--  12. role_permissions
+--  13. audit_log                (append-only; triggers reject UPDATE/DELETE)
 -- ═══════════════════════════════════════════════════════════════════════════
 
 SET NAMES utf8mb4;
@@ -27,7 +29,9 @@ SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS `audit_log`;
 DROP TABLE IF EXISTS `role_permissions`;
 DROP TABLE IF EXISTS `order_lines`;
+DROP TABLE IF EXISTS `order_shipments`;
 DROP TABLE IF EXISTS `orders`;
+DROP TABLE IF EXISTS `store_delivery_rates`;
 DROP TABLE IF EXISTS `commission_rate_versions`;
 DROP TABLE IF EXISTS `catalog_change_requests`;
 DROP TABLE IF EXISTS `product_variants`;
@@ -158,6 +162,8 @@ CREATE TABLE `admin_users` (
   `role`          enum('admin','manager','staff') NOT NULL DEFAULT 'staff',
   `store_id`      int          DEFAULT NULL,
   `is_active`     boolean      NOT NULL DEFAULT true,
+  `can_manage_online_orders` boolean NOT NULL DEFAULT false
+                  COMMENT 'Staff per-user grant for online shipment visibility',
   `created_by`    int          DEFAULT NULL,
   `created_at`    datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at`    datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -264,6 +270,29 @@ ALTER TABLE `commission_rate_versions`
   ON DELETE RESTRICT ON UPDATE NO ACTION;
 
 
+-- ── 5c. store_delivery_rates ─────────────────────────────────────────────────
+-- Per-manager zone charges. free_delivery_threshold_bdt=0 means no free delivery.
+
+CREATE TABLE `store_delivery_rates` (
+  `id`                           int NOT NULL AUTO_INCREMENT,
+  `store_id`                     int NOT NULL,
+  `zone`                         enum('sylhet-city','sylhet-division','dhaka','chittagong','standard')
+                                              NOT NULL,
+  `charge_bdt`                   int NOT NULL DEFAULT 0,
+  `free_delivery_threshold_bdt`  int NOT NULL DEFAULT 0
+                                 COMMENT '0 = no free delivery; applies to this store merchandise only',
+  CONSTRAINT `store_delivery_rates_id` PRIMARY KEY (`id`),
+  CONSTRAINT `uq_store_zone` UNIQUE (`store_id`, `zone`),
+  CONSTRAINT `chk_delivery_charge` CHECK (`charge_bdt` >= 0),
+  CONSTRAINT `chk_free_threshold` CHECK (`free_delivery_threshold_bdt` >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE `store_delivery_rates`
+  ADD CONSTRAINT `fk_sdr_store`
+  FOREIGN KEY (`store_id`) REFERENCES `stores` (`id`)
+  ON DELETE RESTRICT ON UPDATE CASCADE;
+
+
 -- ── 6. orders ────────────────────────────────────────────────────────────────
 --
 --  sale_channel     — online (website COD) | offline (in-store)
@@ -311,12 +340,57 @@ CREATE INDEX `idx_orders_payment_status` ON `orders` (`payment_status`);
 CREATE INDEX `idx_orders_sale_channel`   ON `orders` (`sale_channel`);
 
 
--- ── 7. order_lines ───────────────────────────────────────────────────────────
+-- ── 7. order_shipments (sub-orders per store) ────────────────────────────────
+-- Internal store_id never exposed on customer surfaces. Customer sees shipment_index.
+
+CREATE TABLE `order_shipments` (
+  `id`                           int NOT NULL AUTO_INCREMENT,
+  `order_id`                     int NOT NULL,
+  `store_id`                     int NOT NULL,
+  `shipment_index`               int NOT NULL COMMENT '1-based; customer "Shipment N of M"',
+  `status`                       enum('pending','confirmed','processing','shipped','delivered','cancelled')
+                                              NOT NULL DEFAULT 'pending',
+  `subtotal`                     int NOT NULL COMMENT 'Merchandise only',
+  `delivery_charge`              int NOT NULL DEFAULT 0,
+  `commission_rate_bps_snapshot` int NOT NULL DEFAULT 0,
+  `commission_base`              int NOT NULL DEFAULT 0,
+  `platform_share`               int NOT NULL DEFAULT 0,
+  `manager_net`                  int NOT NULL DEFAULT 0,
+  `sale_channel`                 enum('online','offline') NOT NULL DEFAULT 'online',
+  `attempted_by`                 int DEFAULT NULL COMMENT 'Offline attempter (staff/manager)',
+  `status_updated_by`            int DEFAULT NULL,
+  `created_at`                   datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`                   datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT `order_shipments_id` PRIMARY KEY (`id`),
+  CONSTRAINT `uq_order_shipment_index` UNIQUE (`order_id`, `shipment_index`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX `idx_shipments_order` ON `order_shipments` (`order_id`);
+CREATE INDEX `idx_shipments_store_status` ON `order_shipments` (`store_id`, `status`);
+
+ALTER TABLE `order_shipments`
+  ADD CONSTRAINT `fk_shipments_order`
+  FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`)
+  ON DELETE CASCADE ON UPDATE NO ACTION;
+
+ALTER TABLE `order_shipments`
+  ADD CONSTRAINT `fk_shipments_store`
+  FOREIGN KEY (`store_id`) REFERENCES `stores` (`id`)
+  ON DELETE RESTRICT ON UPDATE CASCADE;
+
+ALTER TABLE `order_shipments`
+  ADD CONSTRAINT `fk_shipments_attempted_by`
+  FOREIGN KEY (`attempted_by`) REFERENCES `admin_users` (`id`)
+  ON DELETE RESTRICT ON UPDATE NO ACTION;
+
+
+-- ── 8. order_lines ───────────────────────────────────────────────────────────
 -- product_id / product_name / unit_price are snapshots at order time.
 
 CREATE TABLE `order_lines` (
   `id`            int          NOT NULL AUTO_INCREMENT,
   `order_id`      int          NOT NULL,
+  `shipment_id`   int          NOT NULL,
   `product_id`    int          NOT NULL,
   `product_name`  varchar(200) NOT NULL,
   `variant_label` varchar(50)  NOT NULL,
@@ -325,9 +399,16 @@ CREATE TABLE `order_lines` (
   CONSTRAINT `order_lines_id` PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE INDEX `idx_order_lines_shipment` ON `order_lines` (`shipment_id`);
+
 ALTER TABLE `order_lines`
   ADD CONSTRAINT `order_lines_order_id_orders_id_fk`
   FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`)
+  ON DELETE CASCADE ON UPDATE NO ACTION;
+
+ALTER TABLE `order_lines`
+  ADD CONSTRAINT `fk_order_lines_shipment`
+  FOREIGN KEY (`shipment_id`) REFERENCES `order_shipments` (`id`)
   ON DELETE CASCADE ON UPDATE NO ACTION;
 
 -- ── 9. role_permissions ──────────────────────────────────────────────────────
