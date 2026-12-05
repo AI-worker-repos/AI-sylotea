@@ -39,3 +39,19 @@ export async function verifyPassword(
 
 /** Minimum password length for admin accounts. */
 export const MIN_PASSWORD_LENGTH = 8;
+
+/**
+ * Constant-time UTF-8 string compare that never throws on length mismatch
+ * (unlike raw `timingSafeEqual`, which RangeErrors when lengths differ).
+ */
+export function safeEqualUtf8(a: string, b: string): boolean {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  if (left.length !== right.length) {
+    // Touch both buffers so length mismatch isn't a pure early-return shortcut.
+    timingSafeEqual(left, left);
+    timingSafeEqual(right, right);
+    return false;
+  }
+  return timingSafeEqual(left, right);
+}

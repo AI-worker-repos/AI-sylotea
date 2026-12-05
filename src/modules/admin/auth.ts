@@ -77,7 +77,7 @@ export function canMarkPaid(admin: AuthedAdmin): boolean {
 
 /** Resolve the current admin from the session cookie + DB. */
 export async function getCurrentAdmin(): Promise<AuthedAdmin | null> {
-  const secret = adminSessionSecret;
+  const secret = adminSessionSecret();
   if (!secret) return null;
 
   const cookieStore = await cookies();

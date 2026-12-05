@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
 
-  const secret = customerSessionSecret;
+  const secret = customerSessionSecret();
   if (!secret) {
     return NextResponse.json(
       { error: "Customer sessions are not configured." },

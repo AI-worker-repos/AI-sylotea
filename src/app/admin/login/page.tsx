@@ -9,11 +9,10 @@ import { adminPassword, adminSessionSecret } from "@/shared/config/env.server";
 import {
   hasActiveSuperAdmin,
   getAdminUserByUsername,
-} from "@/shared/db/queries";
-import { verifyPassword } from "@/modules/admin/password";
+} from "@/modules/admin/repository";
+import { verifyPassword, safeEqualUtf8 } from "@/modules/admin/password";
 import { adminCookieOptions } from "@/modules/admin/auth";
 import type { Metadata } from "next";
-import crypto from "node:crypto";
 
 export const metadata: Metadata = {
   title: "Admin Login | SyloTea",
@@ -55,7 +54,7 @@ async function clientIp(): Promise<string> {
 async function loginAction(formData: FormData) {
   "use server";
 
-  const secret = adminSessionSecret;
+  const secret = adminSessionSecret();
   const nextPath = safeNextPath(formData.get("next"));
   if (!secret) {
     redirect("/admin/login?error=config");
@@ -73,16 +72,12 @@ async function loginAction(formData: FormData) {
     const submitted = formData.get("password");
     if (typeof submitted !== "string") return;
 
-    const storedPassword = adminPassword;
+    const storedPassword = adminPassword();
     if (!storedPassword) {
       redirect("/admin/login?error=config");
     }
 
-    const submittedBuf = Buffer.from(submitted);
-    const storedBuf = Buffer.from(storedPassword);
-    const match =
-      submittedBuf.length === storedBuf.length &&
-      crypto.timingSafeEqual(submittedBuf, storedBuf);
+    const match = safeEqualUtf8(submitted, storedPassword);
 
     if (!match) {
       const q = new URLSearchParams({ error: "1" });

@@ -9,41 +9,87 @@
  * which causes secret values to appear in the bundled output and triggers
  * Netlify's secrets scanner.  Using a computed key prevents that inlining
  * while still reading the correct runtime value.
+ *
+ * All exports are **lazy getters / functions** — call them on each read.
+ * Never freeze `runtimeEnv(...)` into a module-level const: offline
+ * `make-deploy-zip` / Next server-action bundling can evaluate this module
+ * before cPanel injects env, which previously left ADMIN_* stuck as undefined
+ * and broke empty-admin bootstrap even when the Node app env was set.
  */
+
 function runtimeEnv(key: string): string | undefined {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (process.env as any)[key] as string | undefined;
+  const raw = (process.env as any)[key] as string | undefined;
+  if (raw == null) return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 }
 
-export const emailjsServiceId  = runtimeEnv("EMAILJS_SERVICE_ID");
-export const emailjsPublicKey  = runtimeEnv("EMAILJS_PUBLIC_KEY");
-export const emailjsPrivateKey = runtimeEnv("EMAILJS_PRIVATE_KEY");
-export const emailjsTemplateId = runtimeEnv("EMAILJS_TEMPLATE_ID");
-export const emailjsContactTemplateId = runtimeEnv("EMAILJS_CONTACT_TEMPLATE_ID");
+/** Read a server env var at call time (computed key — no build-time inlining). */
+export function getServerEnv(key: string): string | undefined {
+  return runtimeEnv(key);
+}
+
+export function emailjsServiceId(): string | undefined {
+  return runtimeEnv("EMAILJS_SERVICE_ID");
+}
+export function emailjsPublicKey(): string | undefined {
+  return runtimeEnv("EMAILJS_PUBLIC_KEY");
+}
+export function emailjsPrivateKey(): string | undefined {
+  return runtimeEnv("EMAILJS_PRIVATE_KEY");
+}
+export function emailjsTemplateId(): string | undefined {
+  return runtimeEnv("EMAILJS_TEMPLATE_ID");
+}
+export function emailjsContactTemplateId(): string | undefined {
+  return runtimeEnv("EMAILJS_CONTACT_TEMPLATE_ID");
+}
 
 /** Resend (transactional order emails) */
-export const resendApiKey       = runtimeEnv("RESEND_API_KEY");
+export function resendApiKey(): string | undefined {
+  return runtimeEnv("RESEND_API_KEY");
+}
 /** "From" address for outbound order emails, e.g. orders@sylotea.com */
-export const orderFromEmail     = runtimeEnv("ORDER_FROM_EMAIL");
+export function orderFromEmail(): string | undefined {
+  return runtimeEnv("ORDER_FROM_EMAIL");
+}
 /** Admin inbox to receive new order notifications */
-export const orderAdminEmail    = runtimeEnv("ORDER_ADMIN_EMAIL");
+export function orderAdminEmail(): string | undefined {
+  return runtimeEnv("ORDER_ADMIN_EMAIL");
+}
 
 /** MySQL database connection (cPanel, localhost) */
-export const dbHost             = runtimeEnv("DB_HOST");
-export const dbUser             = runtimeEnv("DB_USER");
-export const dbPass             = runtimeEnv("DB_PASS");
-export const dbName             = runtimeEnv("DB_NAME");
+export function dbHost(): string | undefined {
+  return runtimeEnv("DB_HOST");
+}
+export function dbUser(): string | undefined {
+  return runtimeEnv("DB_USER");
+}
+export function dbPass(): string | undefined {
+  return runtimeEnv("DB_PASS");
+}
+export function dbName(): string | undefined {
+  return runtimeEnv("DB_NAME");
+}
 
-/** Admin panel */
-export const adminPassword      = runtimeEnv("ADMIN_PASSWORD");
-export const adminSessionSecret = runtimeEnv("ADMIN_SESSION_SECRET");
+/** Admin panel — bootstrap password + HMAC session secret */
+export function adminPassword(): string | undefined {
+  return runtimeEnv("ADMIN_PASSWORD");
+}
+export function adminSessionSecret(): string | undefined {
+  return runtimeEnv("ADMIN_SESSION_SECRET");
+}
 
 /**
  * Customer account sessions. Prefer a dedicated secret; falls back to admin
  * secret only so local/dev keeps working without a new env var.
  */
-export const customerSessionSecret =
-  runtimeEnv("CUSTOMER_SESSION_SECRET") ?? adminSessionSecret;
+export function customerSessionSecret(): string | undefined {
+  return runtimeEnv("CUSTOMER_SESSION_SECRET") ?? runtimeEnv("ADMIN_SESSION_SECRET");
+}
 
 /** img.sylotea.com API key (file/image uploads) */
-export const imgApiKey          = runtimeEnv("IMG_API_KEY");
+export function imgApiKey(): string | undefined {
+  return runtimeEnv("IMG_API_KEY");
+}

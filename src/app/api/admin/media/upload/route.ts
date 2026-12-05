@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
   const auth = await requireSuperAdmin();
   if (auth.error) return auth.error;
 
-  const apiKey = imgApiKey;
+  const apiKey = imgApiKey();
   if (!apiKey) {
     return NextResponse.json(
       { error: "Image service not configured (IMG_API_KEY missing)." },
