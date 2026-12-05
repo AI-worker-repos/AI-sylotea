@@ -63,6 +63,22 @@ export async function listAdminUsers(): Promise<AdminUser[]> {
   return db.select().from(admin_users).orderBy(asc(admin_users.created_at));
 }
 
+/** Admin ⇒ no store; manager/staff ⇒ store required (MariaDB cannot CHECK this with the FK). */
+export function assertAdminStoreInvariant(
+  role: AdminRole,
+  storeId: number | null | undefined,
+): void {
+  if (role === "admin") {
+    if (storeId != null) {
+      throw new Error("Admin users must not have a store_id.");
+    }
+    return;
+  }
+  if (storeId == null) {
+    throw new Error(`${role} users require a store_id.`);
+  }
+}
+
 export async function createAdminUser(input: {
   name: string;
   username: string;
@@ -71,12 +87,14 @@ export async function createAdminUser(input: {
   storeId?: number | null;
   createdBy?: number | null;
 }): Promise<number> {
+  const storeId = input.storeId ?? null;
+  assertAdminStoreInvariant(input.role, storeId);
   const [result] = await db.insert(admin_users).values({
     name: input.name,
     username: input.username.toLowerCase(),
     password_hash: input.passwordHash,
     role: input.role,
-    store_id: input.storeId ?? null,
+    store_id: storeId,
     is_active: true,
     created_by: input.createdBy ?? null,
   });

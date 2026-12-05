@@ -2,6 +2,14 @@
 
 Canonical SQL lives **here** (`src/shared/db/migrations`). Do not use the old incremental ALTER files from v1.
 
+## Host notes (cPanel / MariaDB)
+
+MariaDB rejects `CHECK` constraints that reference a column also used in a
+`FOREIGN KEY` (error `#1901`). `001_schema.sql` therefore does **not** declare
+`chk_admin_store` on `admin_users.store_id`; the role↔store invariant lives in
+app code. Other CHECKs (commission bps, delivery charges) are fine — those
+columns are not FK targets.
+
 ## Order (empty database)
 
 | # | File | Required | Purpose |
