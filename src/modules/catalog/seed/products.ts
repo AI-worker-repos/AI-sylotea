@@ -16,9 +16,9 @@ export interface Product {
 }
 
 const products: Product[] = [
-  // ── Tea ──────────────────────────────────────────────────────────────
+  // ── Tea ─────────────────────────────────────────────────────────
   {
-    id: 13,
+    id: 1,
     slug: "black-tea",
     name: "Black Tea",
     description:
@@ -32,7 +32,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 14,
+    id: 2,
     slug: "green-tea",
     name: "Green Tea",
     description:
@@ -46,7 +46,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 15,
+    id: 3,
     slug: "masala-tea",
     name: "Masala Tea",
     description:
@@ -59,10 +59,9 @@ const products: Product[] = [
       { label: "1kg", price: 1000 },
     ],
   },
-
-  // ── Spices ────────────────────────────────────────────────────────────
+  // ── Spices ──────────────────────────────────────────────────────
   {
-    id: 16,
+    id: 4,
     slug: "cloves",
     name: "Cloves",
     description:
@@ -76,7 +75,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 17,
+    id: 5,
     slug: "cardamom",
     name: "Cardamom",
     description:
@@ -90,7 +89,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 18,
+    id: 6,
     slug: "nutmeg",
     name: "Nutmeg",
     description:
@@ -104,7 +103,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 19,
+    id: 7,
     slug: "star-masala",
     name: "Star Masala",
     description:
@@ -118,7 +117,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 20,
+    id: 8,
     slug: "mix-masala",
     name: "Mix Masala",
     description:
@@ -132,7 +131,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 21,
+    id: 9,
     slug: "cinnamon",
     name: "Cinnamon",
     description:
@@ -145,10 +144,9 @@ const products: Product[] = [
       { label: "1kg", price: 579 },
     ],
   },
-
-  // ── Nuts & Seeds ──────────────────────────────────────────────────────
+  // ── Nuts & Seeds ────────────────────────────────────────────────
   {
-    id: 22,
+    id: 10,
     slug: "almond",
     name: "Almond",
     description:
@@ -162,7 +160,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 23,
+    id: 11,
     slug: "chia-seeds",
     name: "Chia Seeds",
     description:
@@ -176,7 +174,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 24,
+    id: 12,
     slug: "cashew-nut",
     name: "Cashew Nut",
     description:
@@ -190,7 +188,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 25,
+    id: 13,
     slug: "roasted-cashew-nuts",
     name: "Roasted Cashew Nuts",
     description:
@@ -204,7 +202,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 26,
+    id: 14,
     slug: "roasted-chinese-almonds",
     name: "Roasted Chinese Almonds",
     description:
@@ -218,7 +216,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 27,
+    id: 15,
     slug: "raw-chinese-almonds",
     name: "Raw Chinese Almonds",
     description:
@@ -232,7 +230,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 28,
+    id: 16,
     slug: "pistachio-nuts",
     name: "Pistachio Nuts",
     description:
@@ -245,10 +243,9 @@ const products: Product[] = [
       { label: "1kg", price: 2899 },
     ],
   },
-
-  // ── Oil ───────────────────────────────────────────────────────────────
+  // ── Oil ─────────────────────────────────────────────────────────
   {
-    id: 29,
+    id: 17,
     slug: "black-cumin-oil",
     name: "Black Cumin Oil",
     description:
@@ -262,7 +259,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 30,
+    id: 18,
     slug: "coconut-oil",
     name: "Coconut Oil",
     description:
@@ -276,7 +273,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 31,
+    id: 19,
     slug: "olive-oil",
     name: "Olive Oil",
     description:
@@ -290,7 +287,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 32,
+    id: 20,
     slug: "linseed-oil",
     name: "Linseed Oil",
     description:
@@ -304,7 +301,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 33,
+    id: 21,
     slug: "ghani-broken-mustard-oil",
     name: "Ghani Broken Mustard Oil",
     description:
@@ -318,7 +315,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 34,
+    id: 22,
     slug: "sesame-oil",
     name: "Sesame Oil",
     description:
@@ -331,10 +328,9 @@ const products: Product[] = [
       { label: "1L", price: 100 },
     ],
   },
-
-  // ── Honey ─────────────────────────────────────────────────────────────
+  // ── Honey ───────────────────────────────────────────────────────
   {
-    id: 35,
+    id: 23,
     slug: "natural-chak-honey",
     name: "Natural Chak Honey",
     description:
@@ -348,7 +344,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 36,
+    id: 24,
     slug: "mustard-flower-honey",
     name: "Mustard Flower Honey",
     description:
@@ -362,7 +358,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 37,
+    id: 25,
     slug: "lychee-flower-honey",
     name: "Lychee Flower Honey",
     description:
@@ -376,7 +372,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 38,
+    id: 26,
     slug: "black-cumin-flower-honey",
     name: "Black Cumin Flower Honey",
     description:
@@ -389,10 +385,9 @@ const products: Product[] = [
       { label: "1kg", price: 1094 },
     ],
   },
-
-  // ── Sugar & Jaggery ───────────────────────────────────────────────────
+  // ── Sugar & Jaggery ─────────────────────────────────────────────
   {
-    id: 39,
+    id: 27,
     slug: "red-sugar",
     name: "Red Sugar",
     description:
@@ -406,7 +401,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 40,
+    id: 28,
     slug: "date-molasses",
     name: "Date Molasses",
     description:
@@ -419,14 +414,13 @@ const products: Product[] = [
       { label: "1kg", price: 670 },
     ],
   },
-
-  // ── Ghee ──────────────────────────────────────────────────────────────
+  // ── Ghee ────────────────────────────────────────────────────────
   {
-    id: 41,
+    id: 29,
     slug: "gawa-ghee",
     name: "Gawa Ghee",
     description:
-      "Traditional clarified butter slow-cooked from cow's milk, bringing the authentic rich flavour of the countryside to your kitchen.",
+      "Traditional clarified butter slow-cooked from cow milk, bringing the authentic rich flavour of the countryside to your kitchen.",
     category: "ghee",
     image: "https://img.sylotea.com/uploads/main/2026/11/f968f0cf274661647e450e224c6eb739.webp",
     variants: [
@@ -436,7 +430,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 42,
+    id: 30,
     slug: "cream-ghee",
     name: "Cream Ghee",
     description:
@@ -450,7 +444,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 43,
+    id: 31,
     slug: "butter",
     name: "Butter",
     description:
@@ -463,10 +457,9 @@ const products: Product[] = [
       { label: "1kg", price: 1480 },
     ],
   },
-
-  // ── Dates ─────────────────────────────────────────────────────────────
+  // ── Dates ───────────────────────────────────────────────────────
   {
-    id: 44,
+    id: 32,
     slug: "ajwa-date",
     name: "Ajwa Date",
     description:
@@ -480,7 +473,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 45,
+    id: 33,
     slug: "maryam-date",
     name: "Maryam Date",
     description:
@@ -494,7 +487,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 46,
+    id: 34,
     slug: "mabrum-date",
     name: "Mabrum Date",
     description:
@@ -508,7 +501,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 47,
+    id: 35,
     slug: "kurma-date",
     name: "Kurma Date",
     description:
@@ -522,7 +515,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 48,
+    id: 36,
     slug: "date-palm",
     name: "Date Palm",
     description:
@@ -536,11 +529,11 @@ const products: Product[] = [
     ],
   },
   {
-    id: 49,
+    id: 37,
     slug: "medjool-dates",
     name: "Medjool Dates",
     description:
-      "The 'King of Dates' — large, plump, and luxuriously sweet. Medjool dates are prized worldwide for their soft, moist flesh.",
+      "The King of Dates — large, plump, and luxuriously sweet. Medjool dates are prized worldwide for their soft, moist flesh.",
     category: "dates",
     image: "https://img.sylotea.com/uploads/main/2026/11/c5c9db103e537c0f08a92c73d0965db8.webp",
     variants: [
@@ -549,10 +542,9 @@ const products: Product[] = [
       { label: "1kg", price: 1000 },
     ],
   },
-
-  // ── Rice ──────────────────────────────────────────────────────────────
+  // ── Rice ────────────────────────────────────────────────────────
   {
-    id: 50,
+    id: 38,
     slug: "basmati-rice",
     name: "Basmati Rice (Long Grain)",
     description:
@@ -566,7 +558,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 51,
+    id: 39,
     slug: "chinigura-rice",
     name: "Chinigura Rice",
     description:
@@ -580,7 +572,7 @@ const products: Product[] = [
     ],
   },
   {
-    id: 52,
+    id: 40,
     slug: "katari-atop-rice",
     name: "Katari Atop Rice",
     description:
@@ -591,6 +583,65 @@ const products: Product[] = [
       { label: "1kg", price: 85 },
       { label: "2kg", price: 170 },
       { label: "5kg", price: 425 },
+    ],
+  },
+  // ── Lentils & Pulses ────────────────────────────────────────────
+  {
+    id: 41,
+    slug: "masoor-dal",
+    name: "Masoor Dal",
+    description:
+      "Split red lentils that soften quickly into a smooth dal. Mild and earthy, this is the pot most homes cook through the week.",
+    category: "lentils-pulses",
+    image: "https://img.sylotea.com/uploads/sylotea/2026/11/c73f636714fd845de7e1d1f28f759885.webp",
+    variants: [
+      { label: "500g", price: 90 },
+      { label: "1kg", price: 170 },
+      { label: "2kg", price: 330 },
+    ],
+  },
+  {
+    id: 42,
+    slug: "moong-dal",
+    name: "Moong Dal",
+    description:
+      "Split moong dal with a light, gently sweet taste. It cooks soft and pale, and is often the dal served plain with rice and a little ghee.",
+    category: "lentils-pulses",
+    image: "https://img.sylotea.com/uploads/sylotea/2026/11/2cd670efcad1e8314e8f5b27d0c650df.webp",
+    variants: [
+      { label: "500g", price: 100 },
+      { label: "1kg", price: 190 },
+      { label: "2kg", price: 369 },
+    ],
+  },
+  // ── Pickles ─────────────────────────────────────────────────────
+  {
+    id: 43,
+    slug: "mango-pickle",
+    name: "Mango Pickle",
+    description:
+      "Green mango in mustard oil, with mustard seed, chilli, and a little turmeric. Sharp and salty, eaten by the spoon beside hot rice.",
+    category: "pickles",
+    image: "https://img.sylotea.com/uploads/sylotea/2026/11/a022258375973e69b92e246e58a022c2.webp",
+    variants: [
+      { label: "250g", price: 160 },
+      { label: "500g", price: 300 },
+      { label: "1kg", price: 560 },
+    ],
+  },
+  // ── Flour & Grains ──────────────────────────────────────────────
+  {
+    id: 44,
+    slug: "whole-wheat-atta",
+    name: "Whole Wheat Atta",
+    description:
+      "Whole wheat flour with the bran left in. Soft enough for daily ruti, paratha, and luchi.",
+    category: "flour-grains",
+    image: "https://img.sylotea.com/uploads/sylotea/2026/11/8609d1f017adc9f7ac590be587e2c190.webp",
+    variants: [
+      { label: "1kg", price: 70 },
+      { label: "2kg", price: 135 },
+      { label: "5kg", price: 320 },
     ],
   },
 ];

@@ -136,8 +136,8 @@ Canonical SQL: [`src/shared/db/migrations/`](src/shared/db/migrations/)
 | Order | File | Required | Purpose |
 |---|---|---|---|
 | 1 | `001_schema.sql` | Yes | Full final schema (drops + creates all tables) |
-| 2 | `002_catalog_seed.sql` | Yes | Categories, products, variants |
-| 3 | `003_demo_orders.sql` | No | Sample online COD rows for admin UI testing |
+| 2 | `002_catalog_seed.sql` | Yes | Live catalog (12 categories, 44 products + variants), house store, permissions, delivery rates |
+| 3 | `003_demo_orders.sql` | No | Optional demo guests/orders/shipments from v1 dump — skip on production |
 
 ```text
 001_schema.sql → 002_catalog_seed.sql → (optional) 003_demo_orders.sql
