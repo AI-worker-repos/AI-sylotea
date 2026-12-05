@@ -1,0 +1,63 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+const ADMIN_LINKS = [
+  { href: "/admin", label: "Dashboard", exact: true },
+  { href: "/admin/orders", label: "Orders" },
+  { href: "/admin/offline", label: "Offline" },
+  { href: "/admin/products", label: "Products" },
+  { href: "/admin/categories", label: "Categories" },
+  { href: "/admin/stock", label: "Stock" },
+  { href: "/admin/managers", label: "Managers" },
+] as const;
+
+const MANAGER_LINKS = [
+  { href: "/admin", label: "Home", exact: true },
+  { href: "/admin/products", label: "Products" },
+  { href: "/admin/staff", label: "Staff" },
+] as const;
+
+const STAFF_LINKS = [{ href: "/admin", label: "Home", exact: true }] as const;
+
+function isActive(pathname: string, href: string, exact?: boolean) {
+  if (exact) return pathname === href;
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export default function AdminNav({
+  className = "",
+  role = "staff",
+}: {
+  className?: string;
+  role?: "admin" | "manager" | "staff";
+}) {
+  const pathname = usePathname();
+  const links = role === "admin" ? ADMIN_LINKS : role === "manager" ? MANAGER_LINKS : STAFF_LINKS;
+
+  return (
+    <nav className={className}>
+      {links.map((link) => {
+        const active = isActive(
+          pathname,
+          link.href,
+          "exact" in link ? link.exact : false,
+        );
+        return (
+          <Link
+            key={link.href}
+            href={link.href}
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
+              active
+                ? "bg-[var(--color-light)] text-[var(--color-primary)]"
+                : "text-gray-600 hover:bg-[var(--color-light)] hover:text-[var(--color-dark)]"
+            }`}
+          >
+            {link.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}

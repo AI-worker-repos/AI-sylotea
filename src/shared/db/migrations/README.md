@@ -1,0 +1,34 @@
+# Database — fresh phpMyAdmin install
+
+Canonical SQL lives **here** (`src/shared/db/migrations`). Do not use the old incremental ALTER files from v1.
+
+## Order (empty database)
+
+| # | File | Required | Purpose |
+|---|---|---|---|
+| 1 | [`001_schema.sql`](001_schema.sql) | Yes | Full final schema (all tables, indexes, FKs) |
+| 2 | [`002_catalog_seed.sql`](002_catalog_seed.sql) | Yes | Categories, products, variants |
+| 3 | [`003_demo_orders.sql`](003_demo_orders.sql) | No | Sample online COD orders for admin UI testing |
+
+```text
+001_schema.sql  →  002_catalog_seed.sql  →  (optional) 003_demo_orders.sql
+```
+
+1. Create an empty MySQL database in cPanel/phpMyAdmin.
+2. Select it → **SQL** tab → paste each file in order → **Go**.
+3. Open `/admin/login` with `ADMIN_PASSWORD` → `/admin/setup` to create the first Admin.
+4. Seed creates house store id 1 (`SyloTea`) and assigns every product to it. Assign a manager to that store (or create a new store) from `/admin/managers`.
+
+## What was removed (v1 incremental path)
+
+These are **gone** on purpose — they only made sense when upgrading a live DB that predates sale_channel / admin users:
+
+- `004_sale_channel.sql` (ALTER ADD COLUMN)
+- `005_admin_users.sql` (CREATE IF NOT EXISTS + ALTER orders)
+- Drizzle Kit dumps (`0000_*.sql`, `0001_*.sql`) — generator artifacts, not the phpMyAdmin source of truth
+
+Schema TypeScript source of truth: [`../schema.ts`](../schema.ts).
+
+## Existing production DB
+
+If you already run v1 production MySQL, **do not** re-run `001_schema.sql` (it `DROP`s tables). Keep using the live DB as-is; is schema-compatible with the final v1 shape.

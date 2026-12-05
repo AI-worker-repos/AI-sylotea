@@ -1,0 +1,319 @@
+-- ═══════════════════════════════════════════════════════════════════════════
+-- SyloTea — Fresh-install schema  (run FIRST on an empty database)
+-- ═══════════════════════════════════════════════════════════════════════════
+--
+-- Creates the FINAL table shapes in one pass. No ALTER upgrade scripts.
+-- phpMyAdmin: select your empty DB → SQL tab → paste this file → Go
+-- Then run 002_catalog_seed.sql (required) and optionally 003_demo_orders.sql.
+--
+-- Tables (dependency order):
+--   1. categories
+--   2. stores
+--   3. admin_users              → FK stores(id)
+--   4. products                 → FK categories(slug), stores(id)
+--   5. product_variants         → FK products(id) CASCADE
+--   6. catalog_change_requests  → FK admin_users(id)
+--   7. orders
+--   8. order_lines              → FK orders(id) CASCADE
+--   9. role_permissions
+--  10. audit_log                (append-only; triggers reject UPDATE/DELETE)
+-- ═══════════════════════════════════════════════════════════════════════════
+
+SET NAMES utf8mb4;
+
+-- Circular store ↔ user keys. Safe on a scratch database only.
+SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS `audit_log`;
+DROP TABLE IF EXISTS `role_permissions`;
+DROP TABLE IF EXISTS `order_lines`;
+DROP TABLE IF EXISTS `orders`;
+DROP TABLE IF EXISTS `catalog_change_requests`;
+DROP TABLE IF EXISTS `product_variants`;
+DROP TABLE IF EXISTS `products`;
+DROP TABLE IF EXISTS `admin_users`;
+DROP TABLE IF EXISTS `stores`;
+DROP TABLE IF EXISTS `categories`;
+SET FOREIGN_KEY_CHECKS = 1;
+
+
+-- ── 1. categories ────────────────────────────────────────────────────────────
+
+CREATE TABLE `categories` (
+  `id`          int          NOT NULL AUTO_INCREMENT,
+  `slug`        varchar(100) NOT NULL,
+  `label`       varchar(100) NOT NULL,
+  `emoji`       varchar(10)  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `description` text,
+  `image_url`   varchar(500) NOT NULL DEFAULT '',
+  `image_path`  varchar(500) DEFAULT NULL
+                COMMENT 'path returned by img.sylotea.com/upload.php — NULL for legacy',
+  `sort_order`  int          NOT NULL DEFAULT 0,
+  `is_active`   boolean      NOT NULL DEFAULT true,
+  `created_at`  datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`  datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT `categories_id`          PRIMARY KEY (`id`),
+  CONSTRAINT `categories_slug_unique` UNIQUE (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX `idx_categories_active` ON `categories` (`is_active`);
+CREATE INDEX `idx_categories_sort`   ON `categories` (`sort_order`);
+
+
+
+-- ── 2. stores ────────────────────────────────────────────────────────────────
+-- Internal only. The storefront never selects this table.
+
+CREATE TABLE `stores` (
+  `id`              int          NOT NULL AUTO_INCREMENT,
+  `name`            varchar(100) NOT NULL,
+  `store_type`      enum('online','offline','both') NOT NULL,
+  `manager_user_id` int          DEFAULT NULL,
+  `created_at`      datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`      datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT `stores_id` PRIMARY KEY (`id`),
+  CONSTRAINT `uq_stores_manager` UNIQUE (`manager_user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- ── 4. products ──────────────────────────────────────────────────────────────
+
+CREATE TABLE `products` (
+  `id`            int          NOT NULL AUTO_INCREMENT,
+  `slug`          varchar(200) NOT NULL,
+  `name`          varchar(200) NOT NULL,
+  `description`   text,
+  `category_slug` varchar(100) NOT NULL,
+  `image_url`     varchar(500) NOT NULL,
+  `image_path`    varchar(500) DEFAULT NULL,
+  `is_active`      boolean      NOT NULL DEFAULT true,
+  `is_featured`    boolean      NOT NULL DEFAULT false,
+  `sort_order`     int          NOT NULL DEFAULT 0,
+  `owner_store_id` int          NOT NULL,
+  `created_at`     datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`    datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT `products_id`          PRIMARY KEY (`id`),
+  CONSTRAINT `products_slug_unique` UNIQUE (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX `idx_products_category` ON `products` (`category_slug`);
+CREATE INDEX `idx_products_active`   ON `products` (`is_active`);
+CREATE INDEX `idx_products_featured` ON `products` (`is_featured`);
+
+ALTER TABLE `products`
+  ADD CONSTRAINT `products_category_slug_fk`
+  FOREIGN KEY (`category_slug`) REFERENCES `categories` (`slug`)
+  ON DELETE RESTRICT ON UPDATE CASCADE;
+
+ALTER TABLE `products`
+  ADD CONSTRAINT `products_owner_store_fk`
+  FOREIGN KEY (`owner_store_id`) REFERENCES `stores` (`id`)
+  ON DELETE RESTRICT ON UPDATE CASCADE;
+
+CREATE INDEX `idx_products_owner_store` ON `products` (`owner_store_id`);
+
+
+-- ── 5. product_variants ──────────────────────────────────────────────────────
+--
+--  is_available : false = out of stock regardless of stock_qty
+--  stock_qty    : NULL = uncounted / always in stock
+--                 0    = counted out of stock
+--                 >0   = units remaining (deducted on sale)
+
+CREATE TABLE `product_variants` (
+  `id`           int         NOT NULL AUTO_INCREMENT,
+  `product_id`   int         NOT NULL,
+  `label`        varchar(50) NOT NULL,
+  `price`        int         NOT NULL COMMENT 'BDT integer taka',
+  `sort_order`   int         NOT NULL DEFAULT 0,
+  `is_available` boolean     NOT NULL DEFAULT true,
+  `stock_qty`    int         DEFAULT NULL,
+  CONSTRAINT `product_variants_id`      PRIMARY KEY (`id`),
+  CONSTRAINT `uq_variant_product_label` UNIQUE (`product_id`, `label`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX `idx_variants_product_id` ON `product_variants` (`product_id`);
+
+ALTER TABLE `product_variants`
+  ADD CONSTRAINT `product_variants_product_id_products_id_fk`
+  FOREIGN KEY (`product_id`) REFERENCES `products` (`id`)
+  ON DELETE CASCADE ON UPDATE NO ACTION;
+
+
+-- ── 4. admin_users ───────────────────────────────────────────────────────────
+
+CREATE TABLE `admin_users` (
+  `id`            int          NOT NULL AUTO_INCREMENT,
+  `name`          varchar(100) NOT NULL,
+  `username`      varchar(50)  NOT NULL,
+  `password_hash` varchar(255) NOT NULL,
+  `role`          enum('admin','manager','staff') NOT NULL DEFAULT 'staff',
+  `store_id`      int          DEFAULT NULL,
+  `is_active`     boolean      NOT NULL DEFAULT true,
+  `created_by`    int          DEFAULT NULL,
+  `created_at`    datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`    datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT `admin_users_id` PRIMARY KEY (`id`),
+  CONSTRAINT `uq_admin_users_username` UNIQUE (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX `idx_admin_users_role`   ON `admin_users` (`role`);
+CREATE INDEX `idx_admin_users_active` ON `admin_users` (`is_active`);
+CREATE INDEX `idx_admin_users_store`  ON `admin_users` (`store_id`);
+
+ALTER TABLE `admin_users`
+  ADD CONSTRAINT `admin_users_store_fk`
+  FOREIGN KEY (`store_id`) REFERENCES `stores` (`id`)
+  ON DELETE RESTRICT ON UPDATE CASCADE;
+
+ALTER TABLE `admin_users`
+  ADD CONSTRAINT `chk_admin_store` CHECK (
+    (`role` = 'admin' AND `store_id` IS NULL)
+    OR (`role` IN ('manager','staff') AND `store_id` IS NOT NULL)
+  );
+
+ALTER TABLE `stores`
+  ADD CONSTRAINT `stores_manager_user_fk`
+  FOREIGN KEY (`manager_user_id`) REFERENCES `admin_users` (`id`)
+  ON DELETE RESTRICT ON UPDATE CASCADE;
+
+
+-- ── 5. catalog_change_requests ───────────────────────────────────────────────
+-- Catalog requests stay until an admin approves them.
+
+CREATE TABLE `catalog_change_requests` (
+  `id`           int  NOT NULL AUTO_INCREMENT,
+  `entity`       enum('product','category','stock') NOT NULL,
+  `action`       enum('create','update','delete') NOT NULL,
+  `target_id`    int  DEFAULT NULL COMMENT 'NULL for create',
+  `payload`      text NOT NULL,
+  `status`       enum('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+  `requested_by` int  NOT NULL,
+  `reviewed_by`  int  DEFAULT NULL,
+  `review_note`  text,
+  `created_at`   datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `reviewed_at`  datetime DEFAULT NULL,
+  CONSTRAINT `catalog_change_requests_id` PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX `idx_ccr_status`        ON `catalog_change_requests` (`status`);
+CREATE INDEX `idx_ccr_entity_status` ON `catalog_change_requests` (`entity`, `status`);
+CREATE INDEX `idx_ccr_requested_by`  ON `catalog_change_requests` (`requested_by`);
+
+ALTER TABLE `catalog_change_requests`
+  ADD CONSTRAINT `fk_ccr_requested_by`
+  FOREIGN KEY (`requested_by`) REFERENCES `admin_users` (`id`)
+  ON DELETE RESTRICT ON UPDATE NO ACTION;
+
+
+-- ── 6. orders ────────────────────────────────────────────────────────────────
+--
+--  sale_channel     — online (website COD) | offline (in-store)
+--  payment_status   — unpaid until an admin marks the order paid
+--  invoice_id       — private file id on img.sylotea.com for COD invoice PDF
+--  recorded_by      — admin who recorded an offline sale (NULL for online)
+--  status_updated_by — admin who last changed status
+
+CREATE TABLE `orders` (
+  `id`                 int          NOT NULL AUTO_INCREMENT,
+  `order_ref`          varchar(20)  NOT NULL,
+  `customer_name`      varchar(100) NOT NULL,
+  `customer_phone`     varchar(20)  NOT NULL,
+  `customer_email`     varchar(200) NOT NULL,
+  `division`           varchar(100) NOT NULL,
+  `district`           varchar(100) NOT NULL,
+  `upazila`            varchar(100) NOT NULL,
+  `customer_address`   text         NOT NULL,
+  `order_note`         text,
+  `subtotal`           int          NOT NULL,
+  `delivery_charge`    int          NOT NULL,
+  `total`              int          NOT NULL,
+  `status`             enum('pending','confirmed','processing','shipped','delivered','cancelled')
+                                    NOT NULL DEFAULT 'pending',
+  `receipt_id`         varchar(200) DEFAULT NULL,
+  `invoice_id`         varchar(200) DEFAULT NULL
+                       COMMENT 'Private COD invoice PDF id on img.sylotea.com',
+  `payment_status`     enum('unpaid','paid') NOT NULL DEFAULT 'unpaid',
+  `paid_at`            datetime     DEFAULT NULL,
+  `payment_note`       varchar(200) DEFAULT NULL,
+  `admin_note`         text,
+  `sale_channel`       enum('online','offline') NOT NULL DEFAULT 'online',
+  `recorded_by`        int          DEFAULT NULL,
+  `status_updated_by`  int          DEFAULT NULL,
+  `created_at`         datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`         datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT `orders_id`               PRIMARY KEY (`id`),
+  CONSTRAINT `orders_order_ref_unique` UNIQUE (`order_ref`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX `idx_orders_status`         ON `orders` (`status`);
+CREATE INDEX `idx_orders_created_at`     ON `orders` (`created_at`);
+CREATE INDEX `idx_orders_customer_phone` ON `orders` (`customer_phone`);
+CREATE INDEX `idx_orders_payment_status` ON `orders` (`payment_status`);
+CREATE INDEX `idx_orders_sale_channel`   ON `orders` (`sale_channel`);
+
+
+-- ── 7. order_lines ───────────────────────────────────────────────────────────
+-- product_id / product_name / unit_price are snapshots at order time.
+
+CREATE TABLE `order_lines` (
+  `id`            int          NOT NULL AUTO_INCREMENT,
+  `order_id`      int          NOT NULL,
+  `product_id`    int          NOT NULL,
+  `product_name`  varchar(200) NOT NULL,
+  `variant_label` varchar(50)  NOT NULL,
+  `unit_price`    int          NOT NULL,
+  `qty`           int          NOT NULL,
+  CONSTRAINT `order_lines_id` PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE `order_lines`
+  ADD CONSTRAINT `order_lines_order_id_orders_id_fk`
+  FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`)
+  ON DELETE CASCADE ON UPDATE NO ACTION;
+
+-- ── 9. role_permissions ──────────────────────────────────────────────────────
+-- Seeded in 002. The app checks the same keys in src/modules/admin/permissions.ts.
+
+CREATE TABLE `role_permissions` (
+  `id`         int         NOT NULL AUTO_INCREMENT,
+  `role`       enum('admin','manager','staff') NOT NULL,
+  `permission` varchar(64) NOT NULL,
+  CONSTRAINT `role_permissions_id` PRIMARY KEY (`id`),
+  CONSTRAINT `uq_role_permission` UNIQUE (`role`, `permission`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- ── 10. audit_log ────────────────────────────────────────────────────────────
+-- Append-only. Triggers reject UPDATE and DELETE. The app is the only writer.
+
+CREATE TABLE `audit_log` (
+  `id`             int          NOT NULL AUTO_INCREMENT,
+  `created_at`     datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `actor_id`       int          DEFAULT NULL,
+  `actor_role`     varchar(32)  NOT NULL,
+  `actor_username` varchar(50)  NOT NULL,
+  `action`         varchar(64)  NOT NULL,
+  `entity_type`    varchar(64)  NOT NULL,
+  `entity_id`      varchar(64)  DEFAULT NULL,
+  `old_values`     json         DEFAULT NULL,
+  `new_values`     json         DEFAULT NULL,
+  `ip_address`     varchar(64)  DEFAULT NULL,
+  `user_agent`     varchar(255) DEFAULT NULL,
+  `status`         enum('success','failed','denied') NOT NULL,
+  CONSTRAINT `audit_log_id` PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX `idx_audit_created` ON `audit_log` (`created_at`);
+CREATE INDEX `idx_audit_entity`  ON `audit_log` (`entity_type`, `entity_id`);
+CREATE INDEX `idx_audit_actor`   ON `audit_log` (`actor_id`);
+
+CREATE TRIGGER `audit_log_no_update`
+BEFORE UPDATE ON `audit_log`
+FOR EACH ROW
+SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is append-only';
+
+CREATE TRIGGER `audit_log_no_delete`
+BEFORE DELETE ON `audit_log`
+FOR EACH ROW
+SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is append-only';
+

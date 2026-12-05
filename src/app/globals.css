@@ -1,0 +1,762 @@
+@import "tailwindcss";
+
+/* ─── SyloTea design tokens ─────────────────────────────────────── */
+/*
+  @theme inline registers each variable as both:
+   - A Tailwind CSS theme token  (enabling text-primary, bg-secondary, etc.)
+   - A :root CSS custom property  (enabling var(--color-primary) in CSS rules)
+*/
+@theme inline {
+  --color-primary:   #13a14f;
+  --color-secondary: #FB9F38;
+  --color-light:     #F5F8F2;
+  --color-dark:      #252C30;
+  --color-footer:    #252525;
+  --color-muted:     #B0B9AE;
+  --color-overlay:   rgba(136,180,78,0.7);
+  --color-overlay-d: rgba(136,180,78,0.85);
+  --font-heading:    var(--font-merienda);
+  --font-body:       var(--font-open-sans);
+  --ease-store:      0.5s ease;
+}
+
+/* ─── Base ───────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: #fff;
+  color: var(--color-dark);
+  font-family: var(--font-body), 'Open Sans', sans-serif;
+  line-height: 1.5;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading), 'Merienda', cursive;
+  font-weight: 700;
+}
+
+/* ─── Page-load fade (replaces jQuery spinner) ───────────────────── */
+@keyframes pageFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+body { animation: pageFadeIn 0.4s ease-out; }
+
+/* ─── Navbar ─────────────────────────────────────────────────────── */
+.site-navbar {
+  top: 0;
+  border-bottom: 1px solid #e8eee4;
+  transition: box-shadow 0.3s ease, background 0.3s ease;
+}
+.site-navbar.scrolled {
+  box-shadow: 0 4px 18px rgba(37, 44, 48, 0.08);
+}
+
+.navbar-brand {
+  display: block;
+  height: 44px;
+  width: auto;
+}
+@media (min-width: 640px) {
+  .navbar-brand { height: 48px; }
+}
+@media (min-width: 1024px) {
+  .navbar-brand { height: 56px; }
+}
+
+/* ─── Section title ornament ─────────────────────────────────────── */
+.section-title {
+  position: relative;
+  margin-bottom: 3rem;
+  padding-bottom: 2rem;
+}
+.section-title::before {
+  position: absolute;
+  content: "";
+  width: 50%; height: 2px;
+  bottom: 0; left: 0;
+  background: var(--color-primary);
+}
+.section-title::after {
+  position: absolute;
+  content: "";
+  width: 28px; height: 28px;
+  bottom: -13px;
+  left: calc(25% - 13px);
+  background: var(--color-dark);
+  border: 10px solid #fff;
+  border-radius: 50%;
+}
+.section-title.text-center::before { left: 25%; }
+.section-title.text-center::after  { left: calc(50% - 13px); }
+
+/* ─── Hero carousel ──────────────────────────────────────────────── */
+.hero-carousel {
+  height: clamp(520px, 85vh, 780px);
+  margin-bottom: 2.5rem;
+}
+.hero-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(136,180,78,0.72);
+  display: flex;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .hero-carousel { height: clamp(420px, 75vh, 560px); }
+}
+
+/* ─── Page header (inner pages) ──────────────────────────────────── */
+.page-header {
+  background: linear-gradient(rgba(136,180,78,0.7), rgba(136,180,78,0.7)),
+              url('https://img.sylotea.com/uploads/main/2026/11/5917bbe2d72f84707d9bfef838d2cae5.webp') center center / cover no-repeat;
+}
+
+/* ─── Product strip background ───────────────────────────────────── */
+.product-strip {
+  background: linear-gradient(rgba(136,180,78,.1), rgba(136,180,78,.1)),
+              url('https://img.sylotea.com/uploads/main/2026/11/e9a86182dbe5de61adca8c5ae5acaa1b.webp') left bottom no-repeat;
+  background-size: auto;
+}
+
+/* ─── Store card hover overlay ───────────────────────────────────── */
+.store-item { position: relative; overflow: hidden; }
+.team-card {
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.07);
+  transition: transform 0.35s ease, box-shadow 0.35s ease;
+}
+.team-card:hover {
+  transform: translateY(-8px);
+  box-shadow: 0 18px 36px rgba(37, 44, 48, 0.14);
+}
+.team-card-name {
+  color: var(--color-dark);
+  transition: color 0.3s ease;
+}
+.team-card:hover .team-card-name {
+  color: var(--color-primary);
+}
+.store-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(138,180,78,0.3);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.store-item:hover .store-overlay { opacity: 1; }
+
+/* ─── Video / about block ───────────────────────────────────────── */
+.video-block {
+  background: linear-gradient(rgba(136,180,78,0.85), rgba(136,180,78,0.85)),
+              url('https://img.sylotea.com/uploads/main/2026/11/b3d346a6a263924af23feb2b254db10a.webp') center center / cover no-repeat;
+}
+
+/* ─── Play button pulse ─────────────────────────────────────────── */
+@keyframes pulseBorder {
+  0%   { transform: translateX(-50%) translateY(-50%) scale(1); opacity: 1; }
+  100% { transform: translateX(-50%) translateY(-50%) scale(2); opacity: 0; }
+}
+.btn-play {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 80px; height: 80px;
+  background: #fff;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+}
+.btn-play::before {
+  content: "";
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 120px; height: 120px;
+  background: #fff;
+  border-radius: 50%;
+  animation: pulseBorder 1.5s ease-out infinite;
+}
+.btn-play::after {
+  content: "";
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translateX(-50%) translateY(-50%);
+  width: 120px; height: 120px;
+  background: #fff;
+  border-radius: 50%;
+}
+.btn-play span {
+  position: relative;
+  z-index: 3;
+  width: 0; height: 0;
+  margin-left: 6px;
+  border-top: 18px solid transparent;
+  border-bottom: 18px solid transparent;
+  border-left: 32px solid var(--color-primary);
+}
+
+/* ─── Testimonial card ───────────────────────────────────────────── */
+.testimonial-block {
+  background: linear-gradient(rgba(136,180,78,0.85), rgba(136,180,78,0.85)),
+              url('https://img.sylotea.com/uploads/main/2026/11/49ff3e88ddb2f21a11b49e76a540d12a.webp') center center / cover no-repeat;
+}
+.testimonial-item {
+  background: #fff;
+  border-top: 5px solid var(--color-primary);
+}
+
+/* ─── Contact icon squares ───────────────────────────────────────── */
+.contact-icon {
+  width: 100px; height: 100px;
+  background: var(--color-primary);
+  border: 20px solid var(--color-light);
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* ─── Back to top ────────────────────────────────────────────────── */
+.back-to-top {
+  position: fixed;
+  /* Sit above the WhatsApp floating button (56px) + 8px gap + 24px bottom = 88px */
+  bottom: 88px;
+  right: 24px;
+  z-index: 99;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.4s, visibility 0.4s;
+  width: 48px; height: 48px;
+  background: var(--color-primary);
+  color: #fff;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px;
+}
+.back-to-top.show {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* ─── Foldable cart drawer ───────────────────────────────────────── */
+.cart-fold-tab {
+  position: fixed;
+  right: 0;
+  top: 42%;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.85rem 0.65rem 0.75rem;
+  border: 0;
+  border-radius: 1rem 0 0 1rem;
+  background: var(--color-primary);
+  color: #fff;
+  box-shadow: -6px 10px 28px rgba(19, 161, 79, 0.28);
+  cursor: pointer;
+}
+.cart-fold-tab:hover {
+  background: var(--color-dark);
+}
+.cart-fold-tab-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.cart-fold-tab-count {
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--color-primary);
+  font-size: 0.7rem;
+  font-weight: 800;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cart-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 110;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 24rem);
+  height: 100dvh;
+  background: #fff;
+  box-shadow: -12px 0 40px rgba(37, 44, 48, 0.12);
+  transform: translateX(100%);
+  transition: transform 0.28s ease;
+  pointer-events: none;
+}
+.cart-drawer.is-open {
+  transform: translateX(0);
+  pointer-events: auto;
+}
+.qty-btn.cart-drawer-qty {
+  width: 28px;
+  height: 28px;
+  font-size: 16px;
+  border-width: 1.5px;
+}
+
+/* ─── Footer btn-link style ─────────────────────────────────────── */
+.footer-link {
+  display: block;
+  padding: 4px 0;
+  color: var(--color-muted);
+  text-decoration: none;
+  transition: color 0.3s;
+}
+.footer-link:hover { color: var(--color-primary); }
+
+/* ─── Generic muted link (contact strip, footer inline links) ────── */
+.contact-link {
+  color: #4b5563;
+  text-decoration: none;
+  transition: color 0.3s;
+}
+.contact-link:hover { color: var(--color-primary); }
+
+/* ─── Footer inline links (copyright bar etc.) ───────────────────── */
+.footer-inline-link {
+  font-weight: 600;
+  color: var(--color-muted);
+  text-decoration: none;
+  transition: color 0.3s;
+}
+.footer-inline-link:hover { color: var(--color-primary); }
+
+@media print {
+  html.print-order-receipt body * {
+    visibility: hidden !important;
+  }
+
+  html.print-order-receipt #order-receipt-print,
+  html.print-order-receipt #order-receipt-print * {
+    visibility: visible !important;
+  }
+
+  html.print-order-receipt #order-receipt-print {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block !important;
+    width: 100%;
+  }
+
+  html.print-order-receipt body {
+    background: #fff !important;
+    color: #222 !important;
+    animation: none !important;
+  }
+
+  .order-receipt-print {
+    width: 100%;
+    color: #222;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 10pt;
+    line-height: 1.45;
+  }
+
+  .receipt-print-header {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    padding-bottom: 16px;
+    border-bottom: 2px solid #218c4a;
+  }
+
+  .receipt-print-logo-link {
+    display: inline-block;
+  }
+
+  .receipt-print-logo {
+    display: block;
+    width: 170px;
+    height: auto;
+  }
+
+  .receipt-print-store-contact,
+  .receipt-print-heading p,
+  .receipt-print-customer p {
+    margin: 8px 0 0;
+    color: #444;
+    font-size: 9pt;
+  }
+
+  .receipt-print-heading {
+    text-align: right;
+  }
+
+  .receipt-print-heading h1 {
+    margin: 0 0 8px;
+    color: #1a2e08;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 20pt;
+  }
+
+  .receipt-print-heading p + p {
+    margin-top: 5px;
+  }
+
+  .receipt-print-status {
+    display: flex;
+    justify-content: space-between;
+    margin: 16px 0;
+    padding: 10px 12px;
+    border: 1px solid #d9e7d7;
+    background: #f5f8f2;
+  }
+
+  .receipt-print-customer {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin: 18px 0;
+  }
+
+  .receipt-print-customer h2 {
+    margin: 0;
+    color: #1a2e08;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 10pt;
+    text-transform: uppercase;
+  }
+
+  .receipt-print-customer p {
+    line-height: 1.6;
+  }
+
+  .receipt-print-items,
+  .receipt-print-totals {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .receipt-print-items {
+    margin-top: 18px;
+  }
+
+  .receipt-print-items th,
+  .receipt-print-items td {
+    padding: 9px 8px;
+    border-bottom: 1px solid #ddd;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .receipt-print-items th {
+    border-top: 1px solid #ddd;
+    background: #f5f8f2;
+    color: #1a2e08;
+    font-size: 9pt;
+  }
+
+  .receipt-print-items th:not(:first-child),
+  .receipt-print-items td:not(:first-child) {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .receipt-print-items td:first-child span {
+    display: block;
+    color: #666;
+    font-size: 9pt;
+  }
+
+  .receipt-print-items tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .receipt-print-totals {
+    width: 58%;
+    margin: 14px 0 0 auto;
+  }
+
+  .receipt-print-totals th,
+  .receipt-print-totals td {
+    padding: 6px 8px;
+    text-align: left;
+  }
+
+  .receipt-print-totals td {
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .receipt-print-grand-total th,
+  .receipt-print-grand-total td {
+    padding-top: 10px;
+    border-top: 1px solid #999;
+    color: #1a2e08;
+    font-size: 11pt;
+    font-weight: 700;
+  }
+
+  .receipt-print-footer {
+    margin-top: 32px;
+    padding-top: 10px;
+    border-top: 1px solid #ddd;
+    color: #555;
+    font-size: 9pt;
+    text-align: center;
+  }
+}
+
+/* ─── Social icon buttons ─────────────────────────────────────────── */
+.social-btn {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  text-decoration: none;
+  flex-shrink: 0;
+  transition: background 0.3s, color 0.3s;
+}
+.social-btn:hover {
+  background: #fff;
+  color: var(--color-primary);
+}
+
+/* ─── Cart badge ─────────────────────────────────────────────────── */
+.cart-badge {
+  position: absolute;
+  top: -6px; right: -8px;
+  min-width: 18px; height: 18px;
+  background: var(--color-secondary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 4px;
+}
+
+/* ─── Size tab pills ─────────────────────────────────────────────── */
+.size-tab {
+  border: 2px solid var(--color-primary);
+  color: var(--color-primary);
+  border-radius: 9999px;
+  padding: 4px 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+  background: transparent;
+}
+.size-tab.active,
+.size-tab:hover {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+/* ─── Carousel dots / arrows shared ─────────────────────────────── */
+.carousel-btn {
+  width: 55px; height: 55px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: #fff;
+  border: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px;
+  cursor: pointer;
+  transition: background 0.3s, color 0.3s;
+  box-shadow: 0 0 30px rgba(0,0,0,0.15);
+}
+.carousel-btn:hover {
+  background: #fff;
+  color: var(--color-primary);
+}
+
+/* ─── Utility ────────────────────────────────────────────────────── */
+.text-primary  { color: var(--color-primary)  !important; }
+.text-secondary{ color: var(--color-secondary) !important; }
+.bg-primary    { background-color: var(--color-primary)   !important; }
+.btn-pill-primary {
+  background: var(--color-primary);
+  color: var(--color-light);
+  border-radius: 9999px;
+  padding: 12px 40px;
+  font-weight: 600;
+  font-size: 1rem;
+  border: none;
+  cursor: pointer;
+  transition: background 0.5s, color 0.5s;
+  display: inline-block;
+  text-decoration: none;
+}
+.btn-pill-primary:hover {
+  background: var(--color-dark);
+  color: var(--color-light);
+}
+.btn-pill-primary.btn-block {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  text-align: center;
+}
+.btn-pill-primary.btn-block:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.btn-pill-primary.add-to-cart-btn {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 48px;
+}
+.btn-pill-primary.add-to-cart-btn.is-added,
+.btn-pill-primary.add-to-cart-btn.is-added:hover {
+  background: #16a34a;
+}
+.add-to-cart-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.add-to-cart-inner svg {
+  display: block;
+  flex: 0 0 auto;
+}
+@media (min-width: 640px) {
+  .btn-pill-primary.add-to-cart-btn {
+    width: auto;
+    flex: 1;
+    min-width: 200px;
+  }
+}
+.btn-pill-outline {
+  background: transparent;
+  color: var(--color-primary);
+  border: 2px solid var(--color-primary);
+  border-radius: 9999px;
+  padding: 10px 38px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.3s, color 0.3s;
+  display: inline-block;
+  text-decoration: none;
+}
+.btn-pill-outline:hover {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+/* ─── Quantity stepper ───────────────────────────────────────────── */
+.qty-btn {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  border: 2px solid var(--color-primary);
+  background: transparent;
+  color: var(--color-primary);
+  font-size: 18px;
+  font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+.qty-btn:hover {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   RESPONSIVE DESIGN
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── Global container padding on small screens ── */
+@media (max-width: 480px) {
+  .max-w-\[1320px\] { padding-left: 1rem; padding-right: 1rem; }
+  section { padding-top: 3rem; padding-bottom: 3rem; }
+
+  .section-title { margin-bottom: 2rem; padding-bottom: 1.5rem; }
+  .section-title h2 { font-size: 1.75rem !important; }
+
+  .btn-pill-primary, .btn-pill-outline {
+    padding: 10px 28px;
+    font-size: 0.9375rem;
+  }
+}
+
+/* ── Page header inner pages ── */
+@media (max-width: 768px) {
+  .page-header { padding: 3rem 1rem; }
+  .page-header h1 { font-size: 1.875rem; }
+}
+
+/* ── Sections: reduce vertical padding on tablet/mobile ── */
+@media (max-width: 1024px) {
+  .product-strip { background-size: contain; }
+}
+
+@media (max-width: 768px) {
+  /* Hero call-to-action buttons — stack and full-width on very small */
+  .hero-cta { flex-direction: column; align-items: center; }
+
+  /* Featured products — show 1 item at a time */
+  .fp-slide { min-width: 100% !important; flex: 0 0 100% !important; }
+
+  /* Video block text side: remove right padding on mobile */
+  .video-block .video-text { padding-right: 0 !important; }
+
+  /* Testimonial — 1 item at a time */
+  .ts-slide { min-width: 100% !important; }
+
+  /* About photo collage — simplify: show only col A */
+  .about-collage-b { display: none; }
+
+  /* Contact strip items: stack */
+  .contact-strip-row { flex-direction: column; align-items: center; }
+}
+
+/* ── Footer: stack on mobile ── */
+@media (max-width: 640px) {
+  .footer-grid { grid-template-columns: 1fr 1fr !important; gap: 2rem !important; }
+}
+@media (max-width: 400px) {
+  .footer-grid { grid-template-columns: 1fr !important; }
+}
+
+/* ── Product / category grids ── */
+@media (max-width: 480px) {
+  .product-grid { grid-template-columns: 1fr !important; }
+}
+
+/* ── Cart layout ── */
+@media (max-width: 640px) {
+  .cart-line { flex-wrap: wrap; }
+  .cart-line-thumb { width: 60px !important; height: 60px !important; }
+  .cart-actions { width: 100%; justify-content: space-between; }
+}
+
+/* ── Checkout form ── */
+@media (max-width: 640px) {
+  .checkout-grid { grid-template-columns: 1fr !important; }
+}
+
+/* ── Image overflow protection ── */
+img { max-width: 100%; }
+
+/* ── Smooth focus outline for keyboard nav ── */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 3px;
+}

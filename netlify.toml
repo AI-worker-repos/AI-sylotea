@@ -1,0 +1,14 @@
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  # Prevent Netlify's secrets scanner from blocking the build.
+  # The EMAILJS_* vars are intentionally available at runtime inside the
+  # Netlify edge function bundle — they are server-side only API keys that
+  # never reach the browser. The scanner flags them because @netlify/plugin-nextjs
+  # embeds all process.env values into the edge worker; this is expected behaviour.
+  SECRETS_SCAN_OMIT_KEYS = "EMAILJS_PUBLIC_KEY,EMAILJS_PRIVATE_KEY,EMAILJS_SERVICE_ID,EMAILJS_TEMPLATE_ID,EMAILJS_CONTACT_TEMPLATE_ID"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

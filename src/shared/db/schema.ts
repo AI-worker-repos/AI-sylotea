@@ -1,0 +1,340 @@
+import {
+  mysqlTable,
+  int,
+  varchar,
+  text,
+  boolean,
+  datetime,
+  mysqlEnum,
+  json,
+  primaryKey,
+  index,
+  uniqueIndex,
+} from "drizzle-orm/mysql-core";
+import { sql } from "drizzle-orm";
+
+/* ─── categories ─────────────────────────────────────────────────── */
+export const categories = mysqlTable(
+  "categories",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    slug: varchar("slug", { length: 100 }).notNull().unique(),
+    label: varchar("label", { length: 100 }).notNull(),
+    emoji: varchar("emoji", { length: 10 }).notNull().default(""),
+    description: text("description"),
+    image_url: varchar("image_url", { length: 500 }).notNull().default(""),
+    /** path returned by img.sylotea.com/upload.php — null for legacy images */
+    image_path: varchar("image_path", { length: 500 }),
+    sort_order: int("sort_order").notNull().default(0),
+    is_active: boolean("is_active").notNull().default(true),
+    created_at: datetime("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updated_at: datetime("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .$onUpdateFn(() => new Date()),
+  },
+  (t) => [
+    index("idx_categories_active").on(t.is_active),
+    index("idx_categories_sort").on(t.sort_order),
+  ],
+);
+
+export type Category = typeof categories.$inferSelect;
+
+/* ─── stores ─────────────────────────────────────────────────────── */
+export const STORE_TYPES = ["online", "offline", "both"] as const;
+export type StoreType = (typeof STORE_TYPES)[number];
+
+export const stores = mysqlTable(
+  "stores",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    /** Internal name. Never shown on the storefront. */
+    name: varchar("name", { length: 100 }).notNull(),
+    store_type: mysqlEnum("store_type", ["online", "offline", "both"]).notNull(),
+    /** The manager account for this store. Null until one is assigned. */
+    manager_user_id: int("manager_user_id"),
+    created_at: datetime("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updated_at: datetime("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .$onUpdateFn(() => new Date()),
+  },
+  (t) => [uniqueIndex("uq_stores_manager").on(t.manager_user_id)],
+);
+
+export type Store = typeof stores.$inferSelect;
+
+/* ─── products ───────────────────────────────────────────────────── */
+export const products = mysqlTable(
+  "products",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    slug: varchar("slug", { length: 200 }).notNull().unique(),
+    name: varchar("name", { length: 200 }).notNull(),
+    description: text("description"),
+    category_slug: varchar("category_slug", { length: 100 }).notNull(),
+    /** Full URL (img.sylotea.com) or legacy relative path (/img/…) */
+    image_url: varchar("image_url", { length: 500 }).notNull(),
+    /** path returned by img.sylotea.com/upload.php — null for legacy images */
+    image_path: varchar("image_path", { length: 500 }),
+    is_active: boolean("is_active").notNull().default(true),
+    is_featured: boolean("is_featured").notNull().default(false),
+    sort_order: int("sort_order").notNull().default(0),
+    /** Internal owner. Omitted from every storefront query. */
+    owner_store_id: int("owner_store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    created_at: datetime("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updated_at: datetime("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .$onUpdateFn(() => new Date()),
+  },
+  (t) => [
+    index("idx_products_category").on(t.category_slug),
+    index("idx_products_active").on(t.is_active),
+    index("idx_products_featured").on(t.is_featured),
+    index("idx_products_owner_store").on(t.owner_store_id),
+  ],
+);
+
+export type Product = typeof products.$inferSelect;
+
+/* ─── product_variants ───────────────────────────────────────────── */
+export const product_variants = mysqlTable(
+  "product_variants",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    product_id: int("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    label: varchar("label", { length: 50 }).notNull(),
+    price: int("price").notNull(),
+    sort_order: int("sort_order").notNull().default(0),
+    /** false = out of stock regardless of qty */
+    is_available: boolean("is_available").notNull().default(true),
+    /** null = uncounted (always in stock, no deduction); 0 = out of stock counted */
+    stock_qty: int("stock_qty"),
+  },
+  (t) => [
+    uniqueIndex("uq_variant_product_label").on(t.product_id, t.label),
+    index("idx_variants_product_id").on(t.product_id),
+  ],
+);
+
+export type ProductVariant = typeof product_variants.$inferSelect;
+
+/* ─── orders ─────────────────────────────────────────────────────── */
+export const orders = mysqlTable(
+  "orders",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    order_ref: varchar("order_ref", { length: 20 }).notNull().unique(),
+    customer_name: varchar("customer_name", { length: 100 }).notNull(),
+    customer_phone: varchar("customer_phone", { length: 20 }).notNull(),
+    customer_email: varchar("customer_email", { length: 200 }).notNull(),
+    division: varchar("division", { length: 100 }).notNull(),
+    district: varchar("district", { length: 100 }).notNull(),
+    upazila: varchar("upazila", { length: 100 }).notNull(),
+    customer_address: text("customer_address").notNull(),
+    order_note: text("order_note"),
+    subtotal: int("subtotal").notNull(),
+    delivery_charge: int("delivery_charge").notNull(),
+    total: int("total").notNull(),
+    status: mysqlEnum("status", [
+      "pending",
+      "confirmed",
+      "processing",
+      "shipped",
+      "delivered",
+      "cancelled",
+    ])
+      .notNull()
+      .default("pending"),
+    receipt_id: varchar("receipt_id", { length: 200 }),
+    /** Private file id for the auto-generated COD invoice PDF */
+    invoice_id: varchar("invoice_id", { length: 200 }),
+    /** unpaid = COD not yet collected; paid = admin confirmed receipt */
+    payment_status: mysqlEnum("payment_status", ["unpaid", "paid"])
+      .notNull()
+      .default("unpaid"),
+    /** Set when admin marks the order as paid */
+    paid_at: datetime("paid_at"),
+    /** Short human note about how payment was collected (cash, bKash…) */
+    payment_note: varchar("payment_note", { length: 200 }),
+    admin_note: text("admin_note"),
+    /** online = website COD; offline = in-store sale recorded by admin */
+    sale_channel: mysqlEnum("sale_channel", ["online", "offline"])
+      .notNull()
+      .default("online"),
+    /** Admin user who recorded an offline sale (null for online checkout) */
+    recorded_by: int("recorded_by"),
+    /** Admin user who last updated order status */
+    status_updated_by: int("status_updated_by"),
+    created_at: datetime("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updated_at: datetime("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .$onUpdateFn(() => new Date()),
+  },
+  (t) => [
+    index("idx_orders_status").on(t.status),
+    index("idx_orders_created_at").on(t.created_at),
+    index("idx_orders_customer_phone").on(t.customer_phone),
+    index("idx_orders_sale_channel").on(t.sale_channel),
+  ],
+);
+
+export type Order = typeof orders.$inferSelect;
+export type OrderStatus = Order["status"];
+export type SaleChannel = Order["sale_channel"];
+export const ORDER_STATUSES: OrderStatus[] = [
+  "pending",
+  "confirmed",
+  "processing",
+  "shipped",
+  "delivered",
+  "cancelled",
+];
+export const SALE_CHANNELS: SaleChannel[] = ["online", "offline"];
+
+/* ─── order_lines ────────────────────────────────────────────────── */
+export const order_lines = mysqlTable("order_lines", {
+  id: int("id").autoincrement().primaryKey(),
+  order_id: int("order_id")
+    .notNull()
+    .references(() => orders.id, { onDelete: "cascade" }),
+  product_id: int("product_id").notNull(),
+  product_name: varchar("product_name", { length: 200 }).notNull(),
+  variant_label: varchar("variant_label", { length: 50 }).notNull(),
+  unit_price: int("unit_price").notNull(),
+  qty: int("qty").notNull(),
+});
+
+export type OrderLine = typeof order_lines.$inferSelect;
+
+/* ─── admin_users ────────────────────────────────────────────────── */
+export const ADMIN_ROLES = ["admin", "manager", "staff"] as const;
+export type AdminRole = (typeof ADMIN_ROLES)[number];
+
+export const admin_users = mysqlTable(
+  "admin_users",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    name: varchar("name", { length: 100 }).notNull(),
+    username: varchar("username", { length: 50 }).notNull().unique(),
+    password_hash: varchar("password_hash", { length: 255 }).notNull(),
+    role: mysqlEnum("role", ["admin", "manager", "staff"]).notNull().default("staff"),
+    /** Null for platform admins. Required for managers and staff. */
+    store_id: int("store_id").references(() => stores.id, { onDelete: "restrict" }),
+    is_active: boolean("is_active").notNull().default(true),
+    created_by: int("created_by"),
+    created_at: datetime("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updated_at: datetime("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .$onUpdateFn(() => new Date()),
+  },
+  (t) => [
+    index("idx_admin_users_role").on(t.role),
+    index("idx_admin_users_active").on(t.is_active),
+    index("idx_admin_users_store").on(t.store_id),
+  ],
+);
+
+export type AdminUser = typeof admin_users.$inferSelect;
+
+/* ─── catalog_change_requests ────────────────────────────────────── */
+export const CHANGE_REQUEST_ENTITIES = ["product", "category", "stock"] as const;
+export type ChangeRequestEntity = (typeof CHANGE_REQUEST_ENTITIES)[number];
+export const CHANGE_REQUEST_ACTIONS = ["create", "update", "delete"] as const;
+export type ChangeRequestAction = (typeof CHANGE_REQUEST_ACTIONS)[number];
+export const CHANGE_REQUEST_STATUSES = ["pending", "approved", "rejected"] as const;
+export type ChangeRequestStatus = (typeof CHANGE_REQUEST_STATUSES)[number];
+
+export const catalog_change_requests = mysqlTable(
+  "catalog_change_requests",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    entity: mysqlEnum("entity", ["product", "category", "stock"]).notNull(),
+    action: mysqlEnum("action", ["create", "update", "delete"]).notNull(),
+    /** Null for create requests */
+    target_id: int("target_id"),
+    payload: text("payload").notNull(),
+    status: mysqlEnum("status", ["pending", "approved", "rejected"])
+      .notNull()
+      .default("pending"),
+    requested_by: int("requested_by")
+      .notNull()
+      .references(() => admin_users.id),
+    reviewed_by: int("reviewed_by"),
+    review_note: text("review_note"),
+    created_at: datetime("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    reviewed_at: datetime("reviewed_at"),
+  },
+  (t) => [
+    index("idx_ccr_status").on(t.status),
+    index("idx_ccr_entity_status").on(t.entity, t.status),
+    index("idx_ccr_requested_by").on(t.requested_by),
+  ],
+);
+
+export type CatalogChangeRequest = typeof catalog_change_requests.$inferSelect;
+
+/* ─── role_permissions ───────────────────────────────────────────── */
+export const role_permissions = mysqlTable(
+  "role_permissions",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    role: mysqlEnum("role", ["admin", "manager", "staff"]).notNull(),
+    permission: varchar("permission", { length: 64 }).notNull(),
+  },
+  (t) => [uniqueIndex("uq_role_permission").on(t.role, t.permission)],
+);
+
+export type RolePermission = typeof role_permissions.$inferSelect;
+
+/* ─── audit_log (append-only) ────────────────────────────────────── */
+export const AUDIT_STATUSES = ["success", "failed", "denied"] as const;
+export type AuditStatus = (typeof AUDIT_STATUSES)[number];
+
+export const audit_log = mysqlTable(
+  "audit_log",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    created_at: datetime("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    actor_id: int("actor_id"),
+    actor_role: varchar("actor_role", { length: 32 }).notNull(),
+    actor_username: varchar("actor_username", { length: 50 }).notNull(),
+    action: varchar("action", { length: 64 }).notNull(),
+    entity_type: varchar("entity_type", { length: 64 }).notNull(),
+    entity_id: varchar("entity_id", { length: 64 }),
+    old_values: json("old_values").$type<Record<string, unknown> | null>(),
+    new_values: json("new_values").$type<Record<string, unknown> | null>(),
+    ip_address: varchar("ip_address", { length: 64 }),
+    user_agent: varchar("user_agent", { length: 255 }),
+    status: mysqlEnum("status", ["success", "failed", "denied"]).notNull(),
+  },
+  (t) => [
+    index("idx_audit_created").on(t.created_at),
+    index("idx_audit_entity").on(t.entity_type, t.entity_id),
+    index("idx_audit_actor").on(t.actor_id),
+  ],
+);
+
+export type AuditLogRow = typeof audit_log.$inferSelect;
