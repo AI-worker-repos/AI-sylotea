@@ -15,6 +15,9 @@ const ADMIN_LINKS = [
 
 const MANAGER_LINKS = [
   { href: "/admin", label: "Home", exact: true },
+  { href: "/admin/orders", label: "Orders" },
+  { href: "/admin/offline", label: "Offline" },
+  { href: "/admin/delivery", label: "Delivery" },
   { href: "/admin/products", label: "Products" },
   { href: "/admin/commissions", label: "Commissions" },
   { href: "/admin/stock", label: "Stock" },
@@ -23,6 +26,7 @@ const MANAGER_LINKS = [
 
 const STAFF_LINKS = [
   { href: "/admin", label: "Home", exact: true },
+  { href: "/admin/offline", label: "Offline" },
   { href: "/admin/stock", label: "Stock" },
 ] as const;
 
@@ -34,12 +38,23 @@ function isActive(pathname: string, href: string, exact?: boolean) {
 export default function AdminNav({
   className = "",
   role = "staff",
+  canManageOnlineOrders = false,
 }: {
   className?: string;
   role?: "admin" | "manager" | "staff";
+  canManageOnlineOrders?: boolean;
 }) {
   const pathname = usePathname();
-  const links = role === "admin" ? ADMIN_LINKS : role === "manager" ? MANAGER_LINKS : STAFF_LINKS;
+  let links: readonly { href: string; label: string; exact?: boolean }[] =
+    role === "admin" ? ADMIN_LINKS : role === "manager" ? MANAGER_LINKS : STAFF_LINKS;
+  if (role === "staff" && canManageOnlineOrders) {
+    links = [
+      { href: "/admin", label: "Home", exact: true },
+      { href: "/admin/orders", label: "Orders" },
+      { href: "/admin/offline", label: "Offline" },
+      { href: "/admin/stock", label: "Stock" },
+    ];
+  }
 
   return (
     <nav className={className}>

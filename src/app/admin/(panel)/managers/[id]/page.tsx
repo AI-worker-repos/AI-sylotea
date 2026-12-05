@@ -4,7 +4,12 @@ import { getCurrentAdmin, isSuperAdmin } from "@/modules/admin/auth";
 import { getStoreById, listUsersByStore } from "@/modules/admin/repository";
 import StaffCreateForm from "../../staff/StaffCreateForm";
 import StaffActiveButton from "../../staff/StaffActiveButton";
+import StaffOnlineGrantButton from "@/modules/admin/ui/StaffOnlineGrantButton";
 import CommissionPanel from "@/modules/admin/ui/CommissionPanel";
+import { listStoreDeliveryRates } from "@/modules/orders/delivery-rates";
+import DeliveryRatesForm from "@/modules/orders/ui/DeliveryRatesForm";
+import { DELIVERY_ZONES } from "@/shared/db/schema";
+import { deliveryZones } from "@/shared/config/delivery";
 
 export const dynamic = "force-dynamic";
 
@@ -22,8 +27,19 @@ export default async function ManagerStorePage({ params }: Props) {
 
   const store = await getStoreById(id).catch(() => null);
   if (!store) notFound();
-  const users = await listUsersByStore(store.id).catch(() => []);
+  const [users, rateRows] = await Promise.all([
+    listUsersByStore(store.id).catch(() => []),
+    listStoreDeliveryRates(store.id).catch(() => []),
+  ]);
   const staff = users.filter((u) => u.role === "staff");
+  const initialRates = DELIVERY_ZONES.map((zone) => {
+    const row = rateRows.find((r) => r.zone === zone);
+    return {
+      zone,
+      chargeBdt: row?.charge_bdt ?? deliveryZones[zone].charge,
+      freeDeliveryThresholdBdt: row?.free_delivery_threshold_bdt ?? 0,
+    };
+  });
 
   return (
     <div className="space-y-8">
@@ -43,6 +59,11 @@ export default async function ManagerStorePage({ params }: Props) {
 
       <CommissionPanel storeId={store.id} storeType={store.store_type} mode="admin" />
 
+      <section className="space-y-3">
+        <h2 className="font-bold text-[var(--color-dark)]">Delivery rates</h2>
+        <DeliveryRatesForm storeId={store.id} initialRates={initialRates} />
+      </section>
+
       <section className="rounded-2xl border border-[#e8eee4] bg-white p-6">
         <h2 className="mb-4 font-bold text-[var(--color-dark)]">Add staff</h2>
         <StaffCreateForm storeId={store.id} />
@@ -55,6 +76,7 @@ export default async function ManagerStorePage({ params }: Props) {
               <th className="px-4 py-3">Name</th>
               <th className="px-4 py-3">Username</th>
               <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3">Online orders</th>
               <th className="px-4 py-3 text-right"> </th>
             </tr>
           </thead>
@@ -64,6 +86,12 @@ export default async function ManagerStorePage({ params }: Props) {
                 <td className="px-4 py-3 font-semibold text-[var(--color-dark)]">{u.name}</td>
                 <td className="px-4 py-3 text-gray-600">{u.username}</td>
                 <td className="px-4 py-3 text-gray-600">{u.is_active ? "Active" : "Inactive"}</td>
+                <td className="px-4 py-3">
+                  <StaffOnlineGrantButton
+                    userId={u.id}
+                    canManageOnlineOrders={u.can_manage_online_orders}
+                  />
+                </td>
                 <td className="px-4 py-3 text-right">
                   <StaffActiveButton userId={u.id} isActive={u.is_active} />
                 </td>
@@ -71,7 +99,7 @@ export default async function ManagerStorePage({ params }: Props) {
             ))}
             {staff.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-4 py-8 text-center text-gray-500">
+                <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
                   No staff for this store yet.
                 </td>
               </tr>

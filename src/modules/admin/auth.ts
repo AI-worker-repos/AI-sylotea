@@ -29,6 +29,7 @@ export type AuthedAdmin =
       storeId: number | null;
       storeName: string | null;
       storeType: StoreType | null;
+      canManageOnlineOrders: boolean;
     }
   | {
       kind: "bootstrap";
@@ -40,6 +41,7 @@ export type AuthedAdmin =
       storeId: null;
       storeName: null;
       storeType: null;
+      canManageOnlineOrders: false;
     };
 
 export function isSuperAdmin(admin: AuthedAdmin): boolean {
@@ -99,6 +101,7 @@ export async function getCurrentAdmin(): Promise<AuthedAdmin | null> {
       storeId: null,
       storeName: null,
       storeType: null,
+      canManageOnlineOrders: false,
     };
   }
 
@@ -116,6 +119,7 @@ export async function getCurrentAdmin(): Promise<AuthedAdmin | null> {
     storeId: user.store_id,
     storeName: user.store_name,
     storeType: user.store_type,
+    canManageOnlineOrders: Boolean(user.can_manage_online_orders),
   };
 }
 

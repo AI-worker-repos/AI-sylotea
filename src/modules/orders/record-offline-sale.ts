@@ -1,5 +1,6 @@
 /**
- * Record an in-store (offline) sale — application use case.
+ * Record an in-store (offline) sale — application use case (Run 3).
+ * Tags attempted_by, creates one shipment, snapshots offline commission.
  */
 
 import { z, ZodError } from "zod";
@@ -8,6 +9,13 @@ import { isProductSellable } from "@/modules/catalog/sellability";
 import { insertOrder } from "@/modules/orders/repository";
 import { dbVariantHasEnough } from "@/modules/stock/stock";
 import { MAX_LINE_QTY, MAX_CART_LINES } from "@/shared/lib/totals";
+import { computeCommissionSnapshot } from "@/modules/orders/commission-snapshot";
+import {
+  hasAcceptedCommission,
+  HOUSE_STORE_ID,
+} from "@/modules/admin/commissions/channel-gate";
+import { getAcceptedCommission } from "@/modules/admin/commissions/repository";
+import { writeAudit } from "@/modules/admin/audit";
 import crypto from "node:crypto";
 
 const BD_PHONE_RE = /^(?:\+?880|0)?1[3-9]\d{8}$/;
@@ -32,40 +40,37 @@ const lineSchema = z.object({
   qty: z.number().int().min(1).max(MAX_LINE_QTY),
 });
 
-export const offlineSaleSchema = z.object({
-  customer_name: z.string().trim().min(2).max(100),
+const offlineBodySchema = z.object({
+  customer_name: z.string().min(2).max(100),
   customer_phone: z
     .string()
-    .trim()
-    .transform((v) => v.replace(/[\s\-()]/g, ""))
-    .refine((v) => BD_PHONE_RE.test(v), "Enter a valid Bangladeshi mobile number."),
-  customer_email: z
-    .string()
-    .trim()
-    .max(200)
-    .optional()
-    .default("")
-    .transform((v) => v ?? "")
-    .refine(
-      (v) => v === "" || z.string().email().safeParse(v).success,
-      "Enter a valid email.",
-    ),
-  customer_address: z.string().trim().max(500).optional().default(""),
-  order_note: z.string().trim().max(500).optional().default(""),
+    .min(8)
+    .max(20)
+    .refine((v) => BD_PHONE_RE.test(v.replace(/\s+/g, "")), {
+      message: "Enter a valid Bangladesh mobile number.",
+    }),
+  customer_email: z.string().email().optional().or(z.literal("")),
+  customer_address: z.string().max(500).optional().default(""),
+  order_note: z.string().max(1000).optional().default(""),
+  storeId: z.number().int().positive(),
   lines: z.array(lineSchema).min(1).max(MAX_CART_LINES),
 });
 
-export type RecordOfflineSaleResult =
+export type RecordOfflineResult =
   | { ok: true; orderRef: string }
   | { ok: false; status: number; error: string };
 
 export async function recordOfflineSale(input: {
   body: unknown;
-  recordedBy: number | null;
-}): Promise<RecordOfflineSaleResult> {
-  let parsed: z.infer<typeof offlineSaleSchema>;
+  recordedBy: number;
+  attemptedBy: number;
+  actorUsername: string;
+  actorStoreId: number | null;
+  actorRole: "admin" | "manager" | "staff" | "bootstrap";
+}): Promise<RecordOfflineResult> {
+  let parsed: z.infer<typeof offlineBodySchema>;
   try {
-    parsed = offlineSaleSchema.parse(input.body);
+    parsed = offlineBodySchema.parse(input.body);
   } catch (err) {
     if (err instanceof ZodError) {
       return {
@@ -75,6 +80,24 @@ export async function recordOfflineSale(input: {
       };
     }
     return { ok: false, status: 400, error: "Invalid request." };
+  }
+
+  if (input.actorRole !== "admin") {
+    if (!input.actorStoreId || parsed.storeId !== input.actorStoreId) {
+      return {
+        ok: false,
+        status: 403,
+        error: "You can only record sales for your own store.",
+      };
+    }
+  }
+
+  if (!(await hasAcceptedCommission(parsed.storeId, "offline"))) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Accept an offline commission agreement before recording sales.",
+    };
   }
 
   const pricedLines: Array<{
@@ -92,6 +115,13 @@ export async function recordOfflineSale(input: {
         ok: false,
         status: 400,
         error: "One or more products are unavailable.",
+      };
+    }
+    if (product.owner_store_id !== parsed.storeId) {
+      return {
+        ok: false,
+        status: 400,
+        error: "All products must belong to the selected store.",
       };
     }
     const variant = product.variants.find((v) => v.label === line.variantLabel);
@@ -130,6 +160,12 @@ export async function recordOfflineSale(input: {
     (sum, l) => sum + l.unitPrice * l.qty,
     0,
   );
+  let rateBps = 0;
+  if (parsed.storeId !== HOUSE_STORE_ID) {
+    const accepted = await getAcceptedCommission(parsed.storeId, "offline");
+    rateBps = accepted?.rate_bps ?? 0;
+  }
+  const snap = computeCommissionSnapshot(subtotal, rateBps);
   const orderRef = generateOfflineRef();
   const address =
     parsed.customer_address.trim().length > 0
@@ -155,7 +191,39 @@ export async function recordOfflineSale(input: {
     paidAt: new Date(),
     paymentNote: "In-store cash / counter",
     recordedBy: input.recordedBy,
-    lines: pricedLines,
+    shipments: [
+      {
+        storeId: parsed.storeId,
+        shipmentIndex: 1,
+        status: "delivered",
+        subtotal,
+        deliveryCharge: 0,
+        commissionRateBps: snap.rateBps,
+        commissionBase: snap.commissionBase,
+        platformShare: snap.platformShare,
+        managerNet: snap.managerNet,
+        saleChannel: "offline",
+        attemptedBy: input.attemptedBy,
+        lines: pricedLines,
+      },
+    ],
+  });
+
+  await writeAudit({
+    actorId: input.recordedBy,
+    actorRole: input.actorRole,
+    actorUsername: input.actorUsername,
+    action: "offline.sale.record",
+    entityType: "order",
+    entityId: orderRef,
+    newValues: {
+      storeId: parsed.storeId,
+      attemptedBy: input.attemptedBy,
+      subtotal,
+      lineCount: pricedLines.length,
+      commissionRateBps: snap.rateBps,
+    },
+    status: "success",
   });
 
   return { ok: true, orderRef };

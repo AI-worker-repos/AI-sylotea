@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { listOrders } from "@/shared/db/queries";
 import { ORDER_STATUSES } from "@/shared/db/schema";
 import type { OrderStatus } from "@/shared/db/schema";
@@ -13,6 +14,13 @@ import {
 } from "@/modules/admin/list-query";
 import AdminPagination from "@/modules/admin/ui/AdminPagination";
 import OrderListFilters from "@/modules/admin/ui/OrderListFilters";
+import {
+  getCurrentAdmin,
+  isSuperAdmin,
+} from "@/modules/admin/auth";
+import { canAccessOnlineShipments } from "@/modules/admin/permissions";
+import { listShipmentsWithOrderForStore } from "@/modules/orders/repository";
+import ShipmentStatusForm from "@/modules/orders/ui/ShipmentStatusForm";
 
 export const metadata: Metadata = { title: "Orders" };
 export const dynamic = "force-dynamic";
@@ -48,6 +56,145 @@ interface Props {
 }
 
 export default async function AdminOrdersPage({ searchParams }: Props) {
+  const admin = await getCurrentAdmin();
+  if (!admin || admin.kind !== "user") redirect("/admin/login");
+
+  const canOnline = canAccessOnlineShipments({
+    role: admin.role,
+    canManageOnlineOrders: admin.canManageOnlineOrders,
+  });
+  if (!canOnline) redirect("/admin");
+
+  if (!isSuperAdmin(admin)) {
+    return <ManagerShipmentsView adminStoreId={admin.storeId!} searchParams={searchParams} />;
+  }
+
+  return <AdminParentOrdersView searchParams={searchParams} />;
+}
+
+async function ManagerShipmentsView({
+  adminStoreId,
+  searchParams,
+}: {
+  adminStoreId: number;
+  searchParams: Props["searchParams"];
+}) {
+  const params = await searchParams;
+  const statusFilter = ORDER_STATUSES.includes(params.status as OrderStatus)
+    ? (params.status as OrderStatus)
+    : undefined;
+
+  const rows = await listShipmentsWithOrderForStore(adminStoreId, {
+    status: statusFilter,
+    limit: 100,
+  }).catch(() => []);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-[var(--color-dark)]">
+            Online orders
+          </h1>
+          <p className="mt-0.5 text-sm text-gray-500">
+            Your shipments only · {rows.length} shown
+          </p>
+        </div>
+        <Link
+          href="/admin/offline"
+          className="text-sm font-semibold text-[var(--color-primary)] hover:underline"
+        >
+          Offline sales →
+        </Link>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href="/admin/orders"
+          className={`rounded-full px-3 py-1 text-xs font-semibold ${
+            !statusFilter
+              ? "bg-[var(--color-primary)] text-white"
+              : "bg-gray-100 text-gray-600"
+          }`}
+        >
+          All
+        </Link>
+        {ORDER_STATUSES.map((s) => (
+          <Link
+            key={s}
+            href={`/admin/orders?status=${s}`}
+            className={`rounded-full px-3 py-1 text-xs font-semibold ${
+              statusFilter === s
+                ? "bg-[var(--color-primary)] text-white"
+                : "bg-gray-100 text-gray-600"
+            }`}
+          >
+            {STATUS_LABEL[s]}
+          </Link>
+        ))}
+      </div>
+
+      <div className="rounded-2xl border border-[#e8eee4] bg-white">
+        {rows.length === 0 ? (
+          <p className="px-5 py-12 text-center text-sm text-gray-400">
+            No shipments match the current filters.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#e8eee4]">
+            {rows.map((s) => (
+              <div
+                key={s.id}
+                className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/admin/orders/${s.order_ref}`}
+                      className="font-mono font-semibold text-[var(--color-dark)] hover:text-[var(--color-primary)]"
+                    >
+                      {s.order_ref}
+                    </Link>
+                    <span className="text-xs text-gray-500">
+                      Shipment {s.shipment_index} of {s.shipment_count}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${STATUS_COLOR[s.status]}`}
+                    >
+                      {STATUS_LABEL[s.status]}
+                    </span>
+                  </div>
+                  <p className="text-sm text-gray-700">
+                    {s.customer_name} ·{" "}
+                    <a
+                      href={`tel:${s.customer_phone}`}
+                      className="hover:text-[var(--color-primary)]"
+                    >
+                      {s.customer_phone}
+                    </a>
+                  </p>
+                  <p className="text-xs text-gray-400">
+                    {s.district} · merch {formatPrice(s.subtotal)} · delivery{" "}
+                    {s.delivery_charge === 0
+                      ? "FREE"
+                      : formatPrice(s.delivery_charge)}{" "}
+                    · {formatDateTimeBd(s.created_at)}
+                  </p>
+                </div>
+                <ShipmentStatusForm shipmentId={s.id} currentStatus={s.status} />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+async function AdminParentOrdersView({
+  searchParams,
+}: {
+  searchParams: Props["searchParams"];
+}) {
   const params = await searchParams;
   const statusFilter = ORDER_STATUSES.includes(params.status as OrderStatus)
     ? (params.status as OrderStatus)

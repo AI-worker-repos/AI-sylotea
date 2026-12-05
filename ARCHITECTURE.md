@@ -33,7 +33,8 @@ src/
 6. **Roles** are `admin` | `manager` | `staff` (plus bootstrap). Managers and staff always have a `store_id`.
 7. **Product ownership** is `products.owner_store_id`. Storefront queries must omit it (`PUBLIC_PRODUCT_COLUMNS`).
 8. **Audit** writes go through `modules/admin/audit.ts`. The MySQL table is append-only (UPDATE/DELETE triggers).
-9. **Run 2:** `commission_rate_versions` (per-store channel agreements) and `products.publish_state` (draft → pending_publish → live ↔ edit_pending → suspended). Only `live` is sellable on shop/cart/counter. Commission snapshots on orders are Run 3.
+9. **Run 2:** `commission_rate_versions` (per-store channel agreements) and `products.publish_state` (draft → pending_publish → live ↔ edit_pending → suspended). Only `live` is sellable on shop/cart/counter.
+10. **Run 3:** Mixed carts split into `order_shipments` (one per `owner_store_id`) under one customer `order_ref`. Delivery comes from `store_delivery_rates` (per-zone charge + free threshold on that store’s merchandise only); parent delivery is the sum. Each shipment snapshots commission bps/base/share/net at place/record time. Offline sales set `attempted_by`. Managers see/update only their shipments; staff need `can_manage_online_orders` for online. Customer surfaces never show store id/name — only “Shipment N of M”.
 
 ## Compatibility
 

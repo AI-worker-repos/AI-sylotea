@@ -1,16 +1,23 @@
 /**
  * POST /api/admin/offline-sales
- * Thin adapter over recordOfflineSale use case.
+ * Thin adapter over recordOfflineSale use case (admin / manager / staff).
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { requireSuperAdmin } from "@/modules/admin/auth";
+import { requireAdmin } from "@/modules/admin/auth";
+import { can } from "@/modules/admin/permissions";
 import { recordOfflineSale } from "@/modules/orders/record-offline-sale";
 
 export async function POST(request: NextRequest) {
-  const auth = await requireSuperAdmin();
+  const auth = await requireAdmin();
   if (auth.error) return auth.error;
+  if (auth.admin.kind !== "user") {
+    return NextResponse.json({ error: "Finish admin setup first." }, { status: 403 });
+  }
+  if (!can(auth.admin.role, "offline.record")) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
 
   let body: unknown;
   try {
@@ -20,8 +27,14 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const recordedBy = auth.admin.kind === "user" ? auth.admin.id : null;
-    const result = await recordOfflineSale({ body, recordedBy });
+    const result = await recordOfflineSale({
+      body,
+      recordedBy: auth.admin.id,
+      attemptedBy: auth.admin.id,
+      actorUsername: auth.admin.username,
+      actorStoreId: auth.admin.storeId,
+      actorRole: auth.admin.role,
+    });
 
     if (!result.ok) {
       return NextResponse.json(

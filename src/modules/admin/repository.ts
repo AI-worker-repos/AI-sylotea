@@ -105,6 +105,20 @@ export async function setAdminUserActive(
   return (result as { affectedRows: number }).affectedRows > 0;
 }
 
+export async function setStaffOnlineOrdersGrant(
+  id: number,
+  canManageOnlineOrders: boolean,
+): Promise<boolean> {
+  const [result] = await db
+    .update(admin_users)
+    .set({
+      can_manage_online_orders: canManageOnlineOrders,
+      updated_at: new Date(),
+    })
+    .where(and(eq(admin_users.id, id), eq(admin_users.role, "staff")));
+  return (result as { affectedRows: number }).affectedRows > 0;
+}
+
 export type AdminWithStore = AdminUser & {
   store_name: string | null;
   store_type: StoreType | null;

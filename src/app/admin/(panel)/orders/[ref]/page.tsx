@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { getOrderByRef, getAdminNamesByIds } from "@/shared/db/queries";
 import { ORDER_STATUSES } from "@/shared/db/schema";
@@ -8,6 +8,9 @@ import { formatPrice } from "@/shared/lib/money";
 import { formatDateTimeBd } from "@/shared/lib/datetime";
 import OrderDetailActions from "./OrderDetailActions";
 import { getCurrentAdmin, isSuperAdmin } from "@/modules/admin/auth";
+import { canAccessOnlineShipments } from "@/modules/admin/permissions";
+import { getStoreById } from "@/modules/admin/repository";
+import ShipmentStatusForm from "@/modules/orders/ui/ShipmentStatusForm";
 
 export const dynamic = "force-dynamic";
 
@@ -45,8 +48,32 @@ export default async function OrderDetailPage({ params }: Props) {
     getCurrentAdmin(),
   ]);
   if (!order) notFound();
+  if (!admin || admin.kind !== "user") redirect("/admin/login");
 
-  const canManagePayment = admin ? isSuperAdmin(admin) : false;
+  const isAdmin = isSuperAdmin(admin);
+  const canOnline = canAccessOnlineShipments({
+    role: admin.role,
+    canManageOnlineOrders: admin.canManageOnlineOrders,
+  });
+  if (!isAdmin && !canOnline) redirect("/admin");
+
+  const visibleShipments = isAdmin
+    ? order.shipments
+    : order.shipments.filter((s) => s.store_id === admin.storeId);
+  if (!isAdmin && visibleShipments.length === 0) notFound();
+
+  const storeNames = new Map<number, string>();
+  if (isAdmin) {
+    await Promise.all(
+      order.shipments.map(async (s) => {
+        if (storeNames.has(s.store_id)) return;
+        const store = await getStoreById(s.store_id).catch(() => null);
+        if (store) storeNames.set(s.store_id, store.name);
+      }),
+    );
+  }
+
+  const canManagePayment = isAdmin;
   const actorIds = [order.recorded_by, order.status_updated_by].filter(
     (id): id is number => typeof id === "number" && id > 0,
   );
@@ -121,36 +148,99 @@ export default async function OrderDetailPage({ params }: Props) {
         {/* Left column */}
         <div className="space-y-5">
 
-          {/* Line items */}
-          <div className="rounded-2xl border border-[#e8eee4] bg-white p-5">
-            <h2 className="mb-4 font-bold text-[var(--color-dark)]">Items Ordered</h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-[#e8eee4] text-xs font-semibold uppercase tracking-wider text-gray-400">
-                    <th className="pb-2 text-left">Product</th>
-                    <th className="pb-2 text-left">Variant</th>
-                    <th className="pb-2 text-right">Unit price</th>
-                    <th className="pb-2 text-right">Qty</th>
-                    <th className="pb-2 text-right">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#e8eee4]">
-                  {order.lines.map((line) => (
-                    <tr key={`${line.product_id}-${line.variant_label}`}>
-                      <td className="py-2.5 font-semibold text-[var(--color-dark)]">{line.product_name}</td>
-                      <td className="py-2.5 text-gray-500">{line.variant_label}</td>
-                      <td className="py-2.5 text-right text-gray-600">{formatPrice(line.unit_price)}</td>
-                      <td className="py-2.5 text-right text-gray-600">×{line.qty}</td>
-                      <td className="py-2.5 text-right font-semibold text-[var(--color-dark)]">
-                        {formatPrice(line.unit_price * line.qty)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {/* Totals */}
+          {/* Shipments + line items */}
+          <div className="rounded-2xl border border-[#e8eee4] bg-white p-5 space-y-6">
+            <h2 className="font-bold text-[var(--color-dark)]">
+              {order.shipments.length > 1 ? "Shipments" : "Items Ordered"}
+            </h2>
+            {visibleShipments.map((shipment) => {
+              const lines = order.lines.filter(
+                (l) => l.shipment_id === shipment.id,
+              );
+              return (
+                <div
+                  key={shipment.id}
+                  className="space-y-3 border-t border-[#e8eee4] pt-4 first:border-t-0 first:pt-0"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-[var(--color-dark)]">
+                        Shipment {shipment.shipment_index} of{" "}
+                        {order.shipments.length}
+                      </span>
+                      {isAdmin && (
+                        <span className="text-xs text-gray-500">
+                          {storeNames.get(shipment.store_id) ??
+                            `Store #${shipment.store_id}`}
+                        </span>
+                      )}
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${STATUS_COLOR[shipment.status]}`}
+                      >
+                        {STATUS_LABEL[shipment.status]}
+                      </span>
+                    </div>
+                    {!isAdmin && (
+                      <ShipmentStatusForm
+                        shipmentId={shipment.id}
+                        currentStatus={shipment.status}
+                      />
+                    )}
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-[#e8eee4] text-xs font-semibold uppercase tracking-wider text-gray-400">
+                          <th className="pb-2 text-left">Product</th>
+                          <th className="pb-2 text-left">Variant</th>
+                          <th className="pb-2 text-right">Unit price</th>
+                          <th className="pb-2 text-right">Qty</th>
+                          <th className="pb-2 text-right">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#e8eee4]">
+                        {lines.map((line) => (
+                          <tr key={`${line.id}-${line.variant_label}`}>
+                            <td className="py-2.5 font-semibold text-[var(--color-dark)]">
+                              {line.product_name}
+                            </td>
+                            <td className="py-2.5 text-gray-500">
+                              {line.variant_label}
+                            </td>
+                            <td className="py-2.5 text-right text-gray-600">
+                              {formatPrice(line.unit_price)}
+                            </td>
+                            <td className="py-2.5 text-right text-gray-600">
+                              ×{line.qty}
+                            </td>
+                            <td className="py-2.5 text-right font-semibold text-[var(--color-dark)]">
+                              {formatPrice(line.unit_price * line.qty)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="flex flex-wrap gap-4 text-xs text-gray-500">
+                    <span>Merch {formatPrice(shipment.subtotal)}</span>
+                    <span>
+                      Delivery{" "}
+                      {shipment.delivery_charge === 0
+                        ? "FREE"
+                        : formatPrice(shipment.delivery_charge)}
+                    </span>
+                    {isAdmin && (
+                      <span>
+                        Commission {shipment.commission_rate_bps_snapshot / 100}%
+                        · platform {formatPrice(shipment.platform_share)} · net{" "}
+                        {formatPrice(shipment.manager_net)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            {/* Parent totals */}
             <div className="mt-3 space-y-1 border-t border-[#e8eee4] pt-3 text-sm">
               <div className="flex justify-between text-gray-500">
                 <span>Subtotal</span>
@@ -158,11 +248,17 @@ export default async function OrderDetailPage({ params }: Props) {
               </div>
               <div className="flex justify-between text-gray-500">
                 <span>Delivery</span>
-                <span>{order.delivery_charge === 0 ? "FREE" : formatPrice(order.delivery_charge)}</span>
+                <span>
+                  {order.delivery_charge === 0
+                    ? "FREE"
+                    : formatPrice(order.delivery_charge)}
+                </span>
               </div>
               <div className="flex justify-between border-t border-[#e8eee4] pt-2 font-bold text-[var(--color-dark)]">
                 <span>{isOffline ? "Total" : "Total (COD)"}</span>
-                <span className="text-[var(--color-primary)]">{formatPrice(order.total)}</span>
+                <span className="text-[var(--color-primary)]">
+                  {formatPrice(order.total)}
+                </span>
               </div>
             </div>
           </div>

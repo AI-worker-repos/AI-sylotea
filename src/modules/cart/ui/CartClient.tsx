@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { useCartStore } from "@/modules/cart/cart-store";
 import { computeOrderTotals } from "@/shared/lib/totals";
 import CartLineItem from "@/modules/cart/ui/CartLineItem";
-import FreeDeliveryProgress from "@/modules/cart/ui/FreeDeliveryProgress";
 import OrderSummary from "@/modules/cart/ui/OrderSummary";
 
 export default function CartClient() {
@@ -80,10 +79,9 @@ export default function CartClient() {
             Some items are no longer available and were removed from your cart.
           </div>
         )}
-        {/* Free delivery progress */}
-        <div className="mb-4 rounded-2xl border border-[#e8eee4] bg-white">
-          <FreeDeliveryProgress subtotal={totals.subtotal} />
-        </div>
+        <p className="mb-4 text-sm text-gray-500">
+          Delivery is calculated at checkout from your address (parcels may ship separately).
+        </p>
 
         <div className="space-y-4">
           {lines.map((line) => (

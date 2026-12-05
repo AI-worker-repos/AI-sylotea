@@ -31,6 +31,7 @@ interface LastOrder {
   subtotal: number;
   deliveryCharge: number;
   total: number;
+  shipmentCount?: number;
   placedAt: string;
   /** HMAC-signed token for the customer invoice download (24-hour TTL) */
   invoiceToken?: string;
@@ -368,7 +369,13 @@ export default function SuccessClient() {
 
               {/* ── Items ordered ── */}
               <div className="rounded-2xl border border-[#e8eee4] bg-white p-5 sm:p-6">
-                <h2 className="mb-4 font-bold text-[var(--color-dark)]">Items ordered</h2>
+                <h2 className="mb-1 font-bold text-[var(--color-dark)]">Items ordered</h2>
+                {(order.shipmentCount ?? 1) > 1 && (
+                  <p className="mb-4 text-sm text-gray-500">
+                    Your order has {order.shipmentCount} shipments — they may arrive separately.
+                  </p>
+                )}
+                {(order.shipmentCount ?? 1) <= 1 && <div className="mb-4" />}
                 <ul className="divide-y divide-[#e8eee4]" role="list">
                   {order.items.map((item, i) => (
                     <li key={i} className="flex items-start justify-between gap-3 py-3 text-sm">

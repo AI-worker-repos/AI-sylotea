@@ -44,6 +44,7 @@ export default async function AdminPanelLayout({
             <AdminNav
               className="hidden items-center gap-1 sm:flex"
               role={navRole}
+              canManageOnlineOrders={admin.canManageOnlineOrders}
             />
           </div>
           <div className="flex items-center gap-3">
@@ -67,6 +68,7 @@ export default async function AdminPanelLayout({
         <AdminNav
           className="flex items-center gap-1 overflow-x-auto px-4 pb-2 sm:hidden"
           role={navRole}
+          canManageOnlineOrders={admin.canManageOnlineOrders}
         />
       </header>
 

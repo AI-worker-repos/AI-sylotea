@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z, ZodError } from "zod";
-import { updateOrderStatus } from "@/shared/db/queries";
 import { ORDER_STATUSES } from "@/shared/db/schema";
-import { requireSuperAdmin } from "@/modules/admin/auth";
+import { requireAdmin, isSuperAdmin } from "@/modules/admin/auth";
+import { auditMetaFrom } from "@/modules/admin/audit";
+import { updateOrderStatusViaShipments } from "@/modules/orders/update-shipment-status";
+import { can, canAccessOnlineShipments } from "@/modules/admin/permissions";
 
 const statusSchema = z.object({
   status: z.enum(ORDER_STATUSES as [string, ...string[]]),
@@ -14,8 +16,21 @@ interface RouteContext {
 }
 
 export async function POST(request: NextRequest, { params }: RouteContext) {
-  const auth = await requireSuperAdmin();
+  const auth = await requireAdmin();
   if (auth.error) return auth.error;
+  if (auth.admin.kind !== "user") {
+    return NextResponse.json({ error: "Finish admin setup first." }, { status: 403 });
+  }
+
+  const mayManage =
+    (isSuperAdmin(auth.admin) && can(auth.admin.role, "orders.manage")) ||
+    canAccessOnlineShipments({
+      role: auth.admin.role,
+      canManageOnlineOrders: auth.admin.canManageOnlineOrders,
+    });
+  if (!mayManage) {
+    return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
 
   const { ref } = await params;
   const orderRef = ref.toUpperCase();
@@ -41,16 +56,22 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   }
 
   try {
-    const statusUpdatedBy = auth.admin.kind === "user" ? auth.admin.id : null;
-    const updated = await updateOrderStatus(
+    const result = await updateOrderStatusViaShipments(
       orderRef,
-      parsed.status as Parameters<typeof updateOrderStatus>[1],
+      parsed.status as (typeof ORDER_STATUSES)[number],
+      {
+        id: auth.admin.id,
+        role: auth.admin.role,
+        username: auth.admin.username,
+        storeId: auth.admin.storeId,
+        canManageOnlineOrders: auth.admin.canManageOnlineOrders,
+      },
+      auditMetaFrom(request.headers),
       parsed.admin_note || undefined,
-      statusUpdatedBy,
     );
 
-    if (!updated) {
-      return NextResponse.json({ error: "Order not found." }, { status: 404 });
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
     }
 
     return NextResponse.json({ ok: true });

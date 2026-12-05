@@ -7,7 +7,6 @@ import { useCartStore } from "@/modules/cart/cart-store";
 import { formatPrice } from "@/shared/lib/money";
 import { computeOrderTotals } from "@/shared/lib/totals";
 import CartLineItem from "@/modules/cart/ui/CartLineItem";
-import FreeDeliveryProgress from "@/modules/cart/ui/FreeDeliveryProgress";
 
 function isCheckoutFlow(pathname: string) {
   return pathname === "/cart" || pathname.startsWith("/checkout");
@@ -143,13 +142,6 @@ export default function CartDrawer() {
             </svg>
           </button>
         </div>
-
-        {/* Free delivery progress */}
-        {lines.length > 0 && (
-          <div className="border-b border-[#e8eee4]">
-            <FreeDeliveryProgress subtotal={totals.subtotal} compact />
-          </div>
-        )}
 
         {/* Line items */}
         {lines.length === 0 ? (
