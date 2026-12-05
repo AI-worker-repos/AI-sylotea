@@ -47,14 +47,14 @@ export default async function AdminCategoriesPage() {
           </Link>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-[#e8eee4] bg-white">
-          <table className="w-full text-sm">
+        <div className="overflow-x-auto rounded-2xl border border-[#e8eee4] bg-white">
+          <table className="w-full min-w-[36rem] text-sm">
             <thead>
               <tr className="border-b border-[#e8eee4] text-xs font-semibold uppercase tracking-wider text-gray-400">
                 <th className="px-5 py-3 text-left">Image</th>
                 <th className="px-5 py-3 text-left">Category</th>
-                <th className="px-5 py-3 text-left">Slug</th>
-                <th className="px-5 py-3 text-center">Order</th>
+                <th className="hidden px-5 py-3 text-left sm:table-cell">Slug</th>
+                <th className="hidden px-5 py-3 text-center md:table-cell">Order</th>
                 <th className="px-5 py-3 text-center">Active</th>
                 <th className="px-5 py-3 text-right">Actions</th>
               </tr>
@@ -89,8 +89,12 @@ export default async function AdminCategoriesPage() {
                       </p>
                     )}
                   </td>
-                  <td className="px-5 py-3 font-mono text-xs text-gray-500">{cat.slug}</td>
-                  <td className="px-5 py-3 text-center text-gray-500">{cat.sort_order}</td>
+                  <td className="hidden px-5 py-3 font-mono text-xs text-gray-500 sm:table-cell">
+                    {cat.slug}
+                  </td>
+                  <td className="hidden px-5 py-3 text-center text-gray-500 md:table-cell">
+                    {cat.sort_order}
+                  </td>
                   <td className="px-5 py-3 text-center">
                     <span
                       className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${

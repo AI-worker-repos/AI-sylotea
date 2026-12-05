@@ -187,7 +187,7 @@ export default function StockEditor({
           Admin approval. Live stock will not change until approved.
         </div>
       )}
-      <div className="sticky top-16 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e8eee4] bg-white px-5 py-3 shadow-sm">
+      <div className="sticky top-2 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e8eee4] bg-white px-4 py-3 shadow-sm sm:px-5">
         <div className="text-sm text-gray-500">
           {dirty ? (
             <span className="font-semibold text-orange-600">
@@ -197,9 +197,9 @@ export default function StockEditor({
             <span>All changes saved</span>
           )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {msg && <span className="text-xs text-green-600">{msg}</span>}
-          {error && <span className="text-xs text-red-600">{error}</span>}
+          {error && <span className="max-w-full break-words text-xs text-red-600">{error}</span>}
           <button
             type="button"
             onClick={handleSave}

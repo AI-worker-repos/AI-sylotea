@@ -24,17 +24,17 @@ export default async function ManagersPage() {
         </p>
       </div>
 
-      <section className="rounded-2xl border border-[#e8eee4] bg-white p-6">
+      <section className="rounded-2xl border border-[#e8eee4] bg-white p-4 sm:p-6">
         <h2 className="mb-4 font-bold text-[var(--color-dark)]">Create a manager</h2>
         <ManagersClient unassigned={unassigned} />
       </section>
 
       <section className="overflow-x-auto rounded-2xl border border-[#e8eee4] bg-white">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[28rem] text-sm">
           <thead>
             <tr className="border-b border-[#e8eee4] text-left text-xs font-semibold uppercase tracking-wide text-gray-400">
               <th className="px-4 py-3">Store</th>
-              <th className="px-4 py-3">Type</th>
+              <th className="hidden px-4 py-3 sm:table-cell">Type</th>
               <th className="px-4 py-3">Manager</th>
               <th className="px-4 py-3 text-right"> </th>
             </tr>
@@ -43,7 +43,7 @@ export default async function ManagersPage() {
             {stores.map((s) => (
               <tr key={s.id} className="border-b border-[#e8eee4] last:border-0">
                 <td className="px-4 py-3 font-semibold text-[var(--color-dark)]">{s.name}</td>
-                <td className="px-4 py-3 text-gray-600">{s.store_type}</td>
+                <td className="hidden px-4 py-3 text-gray-600 sm:table-cell">{s.store_type}</td>
                 <td className="px-4 py-3 text-gray-600">
                   {s.manager_name
                     ? `${s.manager_name} (${s.manager_username})${s.manager_active ? "" : " — inactive"}`

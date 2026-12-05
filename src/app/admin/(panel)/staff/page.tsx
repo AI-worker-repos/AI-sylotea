@@ -23,17 +23,17 @@ export default async function StaffPage() {
         </p>
       </div>
 
-      <section className="rounded-2xl border border-[#e8eee4] bg-white p-6">
+      <section className="rounded-2xl border border-[#e8eee4] bg-white p-4 sm:p-6">
         <h2 className="mb-4 font-bold text-[var(--color-dark)]">Add staff</h2>
         <StaffCreateForm storeId={admin.storeId} />
       </section>
 
       <section className="overflow-x-auto rounded-2xl border border-[#e8eee4] bg-white">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[40rem] text-sm">
           <thead>
             <tr className="border-b border-[#e8eee4] text-left text-xs font-semibold uppercase tracking-wide text-gray-400">
               <th className="px-4 py-3">Name</th>
-              <th className="px-4 py-3">Username</th>
+              <th className="hidden px-4 py-3 sm:table-cell">Username</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3">Online orders</th>
               <th className="px-4 py-3 text-right"> </th>
@@ -43,7 +43,7 @@ export default async function StaffPage() {
             {staff.map((u) => (
               <tr key={u.id} className="border-b border-[#e8eee4] last:border-0">
                 <td className="px-4 py-3 font-semibold text-[var(--color-dark)]">{u.name}</td>
-                <td className="px-4 py-3 text-gray-600">{u.username}</td>
+                <td className="hidden px-4 py-3 text-gray-600 sm:table-cell">{u.username}</td>
                 <td className="px-4 py-3 text-gray-600">{u.is_active ? "Active" : "Inactive"}</td>
                 <td className="px-4 py-3">
                   <StaffOnlineGrantButton

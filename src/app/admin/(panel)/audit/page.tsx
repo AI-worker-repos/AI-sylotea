@@ -92,13 +92,13 @@ export default async function AuditPage({ searchParams }: Props) {
       </form>
 
       <div className="overflow-x-auto rounded-2xl border border-[#e8eee4] bg-white">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[32rem] text-sm">
           <thead>
             <tr className="border-b border-[#e8eee4] bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-500">
               <th className="px-4 py-3 text-left">When</th>
               <th className="px-4 py-3 text-left">Actor</th>
               <th className="px-4 py-3 text-left">Action</th>
-              <th className="px-4 py-3 text-left">Entity</th>
+              <th className="hidden px-4 py-3 text-left sm:table-cell">Entity</th>
               <th className="px-4 py-3 text-left">Status</th>
             </tr>
           </thead>
@@ -121,8 +121,10 @@ export default async function AuditPage({ searchParams }: Props) {
                     </p>
                     <p className="text-xs text-gray-400">{r.actor_role}</p>
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs">{r.action}</td>
-                  <td className="px-4 py-3 text-xs text-gray-600">
+                  <td className="max-w-[10rem] truncate px-4 py-3 font-mono text-xs sm:max-w-none">
+                    {r.action}
+                  </td>
+                  <td className="hidden px-4 py-3 text-xs text-gray-600 sm:table-cell">
                     {r.entity_type}
                     {r.entity_id ? ` · ${r.entity_id}` : ""}
                   </td>
@@ -135,7 +137,7 @@ export default async function AuditPage({ searchParams }: Props) {
       </div>
 
       {totalPages > 1 && (
-        <div className="flex items-center justify-between text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <p className="text-gray-500">
             Page {page} of {totalPages}
           </p>

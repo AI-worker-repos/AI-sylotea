@@ -100,7 +100,7 @@ export default function CommissionPanel({
   const accepted = rows.filter((r) => r.status === "accepted");
 
   return (
-    <section className="rounded-2xl border border-[#e8eee4] bg-white p-6">
+    <section className="rounded-2xl border border-[#e8eee4] bg-white p-4 sm:p-6">
       <h2 className="mb-1 font-bold text-[var(--color-dark)]">Commission agreements</h2>
       <p className="mb-4 text-sm text-gray-500">
         Rates are versioned. Accepting a new offer supersedes the previous accepted rate for that
