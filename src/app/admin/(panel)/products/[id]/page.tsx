@@ -3,8 +3,11 @@ import { notFound, redirect } from "next/navigation";
 import { getProductById, getAllCategoriesAdmin } from "@/shared/db/queries";
 import ProductForm from "../ProductForm";
 import type { ProductFormValues } from "../ProductForm";
-import { getCurrentAdmin, isSuperAdmin } from "@/modules/admin/auth";
+import { getCurrentAdmin, isManager, isSuperAdmin } from "@/modules/admin/auth";
 import { listStores } from "@/modules/admin/repository";
+import { canReadProduct } from "@/modules/admin/scope";
+import ProductLifecycleActions from "@/modules/admin/ui/ProductLifecycleActions";
+import ManagerEditClient from "../ManagerEditClient";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +21,9 @@ export default async function EditProductPage({ params }: Props) {
   if (isNaN(id)) notFound();
 
   const admin = await getCurrentAdmin();
-  if (!admin || !isSuperAdmin(admin)) redirect("/admin/products");
+  if (!admin || (!isSuperAdmin(admin) && !isManager(admin))) {
+    redirect("/admin/products");
+  }
 
   const [product, dbCategories, storeRows] = await Promise.all([
     getProductById(id).catch(() => null),
@@ -26,6 +31,14 @@ export default async function EditProductPage({ params }: Props) {
     listStores().catch(() => []),
   ]);
   if (!product) notFound();
+  if (
+    !canReadProduct(
+      { role: admin.role, storeId: admin.storeId },
+      product.owner_store_id,
+    )
+  ) {
+    notFound();
+  }
 
   const categories = dbCategories.map((c) => ({
     slug: c.slug,
@@ -51,6 +64,8 @@ export default async function EditProductPage({ params }: Props) {
     })),
   };
 
+  const role = isSuperAdmin(admin) ? "admin" : "manager";
+
   return (
     <div>
       <div className="mb-6">
@@ -62,23 +77,42 @@ export default async function EditProductPage({ params }: Props) {
         </Link>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <h1 className="text-2xl font-bold text-[var(--color-dark)]">Edit: {product.name}</h1>
-          <Link
-            href={`/product/${product.slug}`}
-            target="_blank"
-            className="text-sm text-[var(--color-primary)] underline-offset-4 hover:underline"
-          >
-            View on site ↗
-          </Link>
+          {product.publish_state === "live" && (
+            <Link
+              href={`/product/${product.slug}`}
+              target="_blank"
+              className="text-sm text-[var(--color-primary)] underline-offset-4 hover:underline"
+            >
+              View on site ↗
+            </Link>
+          )}
         </div>
       </div>
 
-      <div className="rounded-2xl border border-[#e8eee4] bg-white p-6">
-        <ProductForm
+      <div className="mb-4">
+        <ProductLifecycleActions
           productId={id}
-          initialValues={initialValues}
-          categories={categories}
-          stores={storeRows.map((s) => ({ id: s.id, name: s.name }))}
+          publishState={product.publish_state}
+          rejectionReason={product.rejection_reason}
+          role={role}
         />
+      </div>
+
+      <div className="rounded-2xl border border-[#e8eee4] bg-white p-6">
+        {role === "admin" ? (
+          <ProductForm
+            productId={id}
+            initialValues={initialValues}
+            categories={categories}
+            stores={storeRows.map((s) => ({ id: s.id, name: s.name }))}
+          />
+        ) : (
+          <ManagerEditClient
+            productId={id}
+            initialValues={initialValues}
+            publishState={product.publish_state}
+          />
+        )}
       </div>
     </div>
   );

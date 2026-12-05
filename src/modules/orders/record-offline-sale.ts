@@ -4,6 +4,7 @@
 
 import { z, ZodError } from "zod";
 import { getProductById } from "@/modules/catalog/repository";
+import { isProductSellable } from "@/modules/catalog/sellability";
 import { insertOrder } from "@/modules/orders/repository";
 import { dbVariantHasEnough } from "@/modules/stock/stock";
 import { MAX_LINE_QTY, MAX_CART_LINES } from "@/shared/lib/totals";
@@ -86,11 +87,11 @@ export async function recordOfflineSale(input: {
 
   for (const line of parsed.lines) {
     const product = await getProductById(line.productId);
-    if (!product || !product.is_active) {
+    if (!product || !isProductSellable(product)) {
       return {
         ok: false,
         status: 400,
-        error: `Product not found or inactive (id ${line.productId}).`,
+        error: "One or more products are unavailable.",
       };
     }
     const variant = product.variants.find((v) => v.label === line.variantLabel);

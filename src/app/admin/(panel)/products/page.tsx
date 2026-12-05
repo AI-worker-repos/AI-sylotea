@@ -44,6 +44,7 @@ export default async function AdminProductsPage() {
     image_url: p.image_url,
     is_active: p.is_active,
     is_featured: p.is_featured,
+    publish_state: p.publish_state,
     variant_count: p.variants.length,
     from_price: p.variants.length
       ? Math.min(...p.variants.map((v) => v.price))
@@ -60,7 +61,7 @@ export default async function AdminProductsPage() {
             {products.length} product{products.length !== 1 ? "s" : ""} in catalog
           </p>
         </div>
-        {reviewMode && (
+        {(reviewMode || managerMode) && (
           <Link href="/admin/products/new" className="btn-pill-primary">
             + Add Product
           </Link>
@@ -94,7 +95,11 @@ export default async function AdminProductsPage() {
       )}
 
       {products.length > 0 && (
-        <AdminProductsTable products={rows} categories={categories} readOnly={!reviewMode} />
+        <AdminProductsTable
+          products={rows}
+          categories={categories}
+          readOnly={false}
+        />
       )}
     </div>
   );

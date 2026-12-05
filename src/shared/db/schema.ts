@@ -70,6 +70,16 @@ export const stores = mysqlTable(
 export type Store = typeof stores.$inferSelect;
 
 /* ─── products ───────────────────────────────────────────────────── */
+export const PUBLISH_STATES = [
+  "draft",
+  "pending_publish",
+  "rejected_publish",
+  "live",
+  "edit_pending",
+  "suspended",
+] as const;
+export type PublishState = (typeof PUBLISH_STATES)[number];
+
 export const products = mysqlTable(
   "products",
   {
@@ -82,6 +92,7 @@ export const products = mysqlTable(
     image_url: varchar("image_url", { length: 500 }).notNull(),
     /** path returned by img.sylotea.com/upload.php — null for legacy images */
     image_path: varchar("image_path", { length: 500 }),
+    /** Compat mirror of publish_state === 'live'. Writers keep both in sync. */
     is_active: boolean("is_active").notNull().default(true),
     is_featured: boolean("is_featured").notNull().default(false),
     sort_order: int("sort_order").notNull().default(0),
@@ -89,6 +100,22 @@ export const products = mysqlTable(
     owner_store_id: int("owner_store_id")
       .notNull()
       .references(() => stores.id, { onDelete: "restrict" }),
+    publish_state: mysqlEnum("publish_state", [
+      "draft",
+      "pending_publish",
+      "rejected_publish",
+      "live",
+      "edit_pending",
+      "suspended",
+    ])
+      .notNull()
+      .default("draft"),
+    /** Last admin-approved product+variants payload for withdraw restore. */
+    last_approved_snapshot: json("last_approved_snapshot").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    rejection_reason: text("rejection_reason"),
     created_at: datetime("created_at")
       .notNull()
       .default(sql`CURRENT_TIMESTAMP`),
@@ -102,6 +129,7 @@ export const products = mysqlTable(
     index("idx_products_active").on(t.is_active),
     index("idx_products_featured").on(t.is_featured),
     index("idx_products_owner_store").on(t.owner_store_id),
+    index("idx_products_publish_state").on(t.publish_state),
   ],
 );
 
@@ -260,7 +288,22 @@ export const CHANGE_REQUEST_ENTITIES = ["product", "category", "stock"] as const
 export type ChangeRequestEntity = (typeof CHANGE_REQUEST_ENTITIES)[number];
 export const CHANGE_REQUEST_ACTIONS = ["create", "update", "delete"] as const;
 export type ChangeRequestAction = (typeof CHANGE_REQUEST_ACTIONS)[number];
-export const CHANGE_REQUEST_STATUSES = ["pending", "approved", "rejected"] as const;
+export const CHANGE_REQUEST_KINDS = [
+  "legacy",
+  "category_create",
+  "category_update",
+  "product_publish",
+  "product_edit",
+  "staff_product_suggestion",
+  "staff_stock_update",
+] as const;
+export type ChangeRequestKind = (typeof CHANGE_REQUEST_KINDS)[number];
+export const CHANGE_REQUEST_STATUSES = [
+  "pending",
+  "approved",
+  "rejected",
+  "withdrawn",
+] as const;
 export type ChangeRequestStatus = (typeof CHANGE_REQUEST_STATUSES)[number];
 
 export const catalog_change_requests = mysqlTable(
@@ -269,10 +312,25 @@ export const catalog_change_requests = mysqlTable(
     id: int("id").autoincrement().primaryKey(),
     entity: mysqlEnum("entity", ["product", "category", "stock"]).notNull(),
     action: mysqlEnum("action", ["create", "update", "delete"]).notNull(),
+    kind: mysqlEnum("kind", [
+      "legacy",
+      "category_create",
+      "category_update",
+      "product_publish",
+      "product_edit",
+      "staff_product_suggestion",
+      "staff_stock_update",
+    ])
+      .notNull()
+      .default("legacy"),
     /** Null for create requests */
     target_id: int("target_id"),
     payload: text("payload").notNull(),
-    status: mysqlEnum("status", ["pending", "approved", "rejected"])
+    /** Admin approve-with-edits payload; applied instead of payload when set. */
+    approved_payload: text("approved_payload"),
+    /** Staff suggestion that promoted this manager edit. */
+    parent_request_id: int("parent_request_id"),
+    status: mysqlEnum("status", ["pending", "approved", "rejected", "withdrawn"])
       .notNull()
       .default("pending"),
     requested_by: int("requested_by")
@@ -288,11 +346,55 @@ export const catalog_change_requests = mysqlTable(
   (t) => [
     index("idx_ccr_status").on(t.status),
     index("idx_ccr_entity_status").on(t.entity, t.status),
+    index("idx_ccr_kind_status").on(t.kind, t.status),
     index("idx_ccr_requested_by").on(t.requested_by),
+    index("idx_ccr_target").on(t.entity, t.target_id, t.status),
   ],
 );
 
 export type CatalogChangeRequest = typeof catalog_change_requests.$inferSelect;
+
+/* ─── commission_rate_versions ───────────────────────────────────── */
+export const COMMISSION_CHANNELS = ["online", "offline"] as const;
+export type CommissionChannel = (typeof COMMISSION_CHANNELS)[number];
+export const COMMISSION_STATUSES = [
+  "offered",
+  "accepted",
+  "rejected",
+  "superseded",
+] as const;
+export type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
+
+export const commission_rate_versions = mysqlTable(
+  "commission_rate_versions",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    store_id: int("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    channel: mysqlEnum("channel", ["online", "offline"]).notNull(),
+    /** Basis points; 1500 = 15.00%. */
+    rate_bps: int("rate_bps").notNull(),
+    offered_by: int("offered_by")
+      .notNull()
+      .references(() => admin_users.id),
+    offered_at: datetime("offered_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    responded_at: datetime("responded_at"),
+    effective_from: datetime("effective_from"),
+    status: mysqlEnum("status", ["offered", "accepted", "rejected", "superseded"])
+      .notNull()
+      .default("offered"),
+    note: text("note"),
+  },
+  (t) => [
+    index("idx_crv_store_channel_status").on(t.store_id, t.channel, t.status),
+    index("idx_crv_status").on(t.status),
+  ],
+);
+
+export type CommissionRateVersion = typeof commission_rate_versions.$inferSelect;
 
 /* ─── role_permissions ───────────────────────────────────────────── */
 export const role_permissions = mysqlTable(

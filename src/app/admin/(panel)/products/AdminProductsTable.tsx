@@ -13,6 +13,7 @@ export interface AdminProductRow {
   image_url: string;
   is_active: boolean;
   is_featured: boolean;
+  publish_state?: string;
   variant_count: number;
   from_price: number;
   store_name?: string;
@@ -159,10 +160,20 @@ export default function AdminProductsTable({ products, categories, readOnly = fa
                     <td className="px-4 py-3 hidden lg:table-cell">
                       <div className="flex items-center gap-1.5">
                         <span
-                          className={`inline-block h-2 w-2 rounded-full ${p.is_active ? "bg-green-500" : "bg-gray-300"}`}
+                          className={`inline-block h-2 w-2 rounded-full ${p.publish_state === "live" || p.is_active ? "bg-green-500" : "bg-gray-300"}`}
                         />
-                        <span className={p.is_active ? "text-green-700" : "text-gray-400"}>
-                          {p.is_active ? "Active" : "Hidden"}
+                        <span
+                          className={
+                            p.publish_state === "live" || p.is_active
+                              ? "text-green-700"
+                              : "text-gray-400"
+                          }
+                        >
+                          {p.publish_state
+                            ? p.publish_state.replace(/_/g, " ")
+                            : p.is_active
+                              ? "Active"
+                              : "Hidden"}
                         </span>
                         {p.is_featured && (
                           <span className="ml-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">

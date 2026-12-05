@@ -37,7 +37,7 @@ export async function getActiveCategories(): Promise<CategoryRow[]> {
   const activeProducts = await db
     .select({ category_slug: products.category_slug })
     .from(products)
-    .where(eq(products.is_active, true));
+    .where(eq(products.publish_state, "live"));
 
   const slugs = [...new Set(activeProducts.map((p) => p.category_slug))];
   if (slugs.length === 0) return [];
@@ -132,6 +132,7 @@ export const PUBLIC_PRODUCT_COLUMNS = {
   is_active: products.is_active,
   is_featured: products.is_featured,
   sort_order: products.sort_order,
+  publish_state: products.publish_state,
   created_at: products.created_at,
   updated_at: products.updated_at,
 } as const;
@@ -147,6 +148,7 @@ export type PublicProduct = {
   is_active: boolean;
   is_featured: boolean;
   sort_order: number;
+  publish_state: import("@/shared/db/schema").PublishState;
   created_at: Date;
   updated_at: Date;
 };
@@ -175,12 +177,12 @@ async function attachVariants<T extends { id: number }>(
   return rows.map((r) => ({ ...r, variants: varMap.get(r.id) ?? [] }));
 }
 
-/** All active products ordered by sort_order. */
+/** All live (sellable) products ordered by sort_order. */
 export async function getAllProducts(): Promise<PublicProductWithVariants[]> {
   const rows = await db
     .select(PUBLIC_PRODUCT_COLUMNS)
     .from(products)
-    .where(eq(products.is_active, true))
+    .where(eq(products.publish_state, "live"))
     .orderBy(asc(products.sort_order));
   return attachVariants(rows);
 }
@@ -194,12 +196,12 @@ export async function getAllProductsAdmin(): Promise<ProductWithVariants[]> {
   return attachVariants(rows);
 }
 
-/** Single product by slug (active only — for storefront). */
+/** Single product by slug (live only — for storefront). */
 export async function getProductBySlug(slug: string): Promise<PublicProductWithVariants | null> {
   const [row] = await db
     .select(PUBLIC_PRODUCT_COLUMNS)
     .from(products)
-    .where(and(eq(products.slug, slug), eq(products.is_active, true)))
+    .where(and(eq(products.slug, slug), eq(products.publish_state, "live")))
     .limit(1);
   if (!row) return null;
   const [withVars] = await attachVariants([row]);
@@ -230,31 +232,31 @@ export async function getProductById(id: number): Promise<ProductWithVariants | 
   return withVars ?? null;
 }
 
-/** Products by category slug (active only). */
+/** Products by category slug (live only). */
 export async function getProductsByCategory(categorySlug: string): Promise<PublicProductWithVariants[]> {
   const rows = await db
     .select(PUBLIC_PRODUCT_COLUMNS)
     .from(products)
-    .where(and(eq(products.category_slug, categorySlug), eq(products.is_active, true)))
+    .where(and(eq(products.category_slug, categorySlug), eq(products.publish_state, "live")))
     .orderBy(asc(products.sort_order));
   return attachVariants(rows);
 }
 
-/** All active product slugs (for generateStaticParams). */
+/** All live product slugs (for generateStaticParams). */
 export async function getAllProductSlugs(): Promise<string[]> {
   const rows = await db
     .select({ slug: products.slug })
     .from(products)
-    .where(eq(products.is_active, true));
+    .where(eq(products.publish_state, "live"));
   return rows.map((r) => r.slug);
 }
 
-/** Featured products (is_featured=true, active) ordered by sort_order. */
+/** Featured products (is_featured=true, live) ordered by sort_order. */
 export async function getFeaturedProducts(): Promise<PublicProductWithVariants[]> {
   const rows = await db
     .select(PUBLIC_PRODUCT_COLUMNS)
     .from(products)
-    .where(and(eq(products.is_active, true), eq(products.is_featured, true)))
+    .where(and(eq(products.publish_state, "live"), eq(products.is_featured, true)))
     .orderBy(asc(products.sort_order));
   return attachVariants(rows);
 }
@@ -272,9 +274,14 @@ export interface CreateProductInput {
   is_featured?: boolean;
   sort_order?: number;
   owner_store_id: number;
+  publish_state?: import("@/shared/db/schema").PublishState;
+  last_approved_snapshot?: Record<string, unknown> | null;
+  rejection_reason?: string | null;
 }
 
 export async function createProduct(input: CreateProductInput): Promise<number> {
+  const publishState = input.publish_state ?? (input.is_active === false ? "draft" : "live");
+  const isActive = publishState === "live";
   const [result] = await db.insert(products).values({
     slug: input.slug,
     name: input.name,
@@ -282,10 +289,13 @@ export async function createProduct(input: CreateProductInput): Promise<number> 
     category_slug: input.category_slug,
     image_url: input.image_url,
     image_path: input.image_path ?? null,
-    is_active: input.is_active ?? true,
+    is_active: isActive,
     is_featured: input.is_featured ?? false,
     sort_order: input.sort_order ?? 0,
     owner_store_id: input.owner_store_id,
+    publish_state: publishState,
+    last_approved_snapshot: input.last_approved_snapshot ?? null,
+    rejection_reason: input.rejection_reason ?? null,
   });
   return (result as { insertId: number }).insertId;
 }
@@ -380,7 +390,7 @@ export async function getVariantPricingBySlugs(
   const rows = await db
     .select()
     .from(products)
-    .where(and(eq(products.is_active, true), inArray(products.slug, slugs)));
+    .where(and(eq(products.publish_state, "live"), inArray(products.slug, slugs)));
   const productIds = rows.map((r) => r.id);
   const vars = await db
     .select()

@@ -6,9 +6,11 @@ Canonical SQL lives **here** (`src/shared/db/migrations`). Do not use the old in
 
 | # | File | Required | Purpose |
 |---|---|---|---|
-| 1 | [`001_schema.sql`](001_schema.sql) | Yes | Full final schema (all tables, indexes, FKs) |
-| 2 | [`002_catalog_seed.sql`](002_catalog_seed.sql) | Yes | Categories, products, variants |
+| 1 | [`001_schema.sql`](001_schema.sql) | Yes | Full final schema (stores, products+publish_state, commission_rate_versions, change requests, orders, audit) |
+| 2 | [`002_catalog_seed.sql`](002_catalog_seed.sql) | Yes | Categories, house store, role_permissions, live products/variants |
 | 3 | [`003_demo_orders.sql`](003_demo_orders.sql) | No | Sample online COD orders for admin UI testing |
+
+**Run 2 notes:** rebuild scratch DB after pulling schema changes. House store (id 1) is treated as commission-accepted in app code so the seeded catalog stays sellable. Non-house managers need offered+accepted rates per channel before first publish.
 
 ```text
 001_schema.sql  →  002_catalog_seed.sql  →  (optional) 003_demo_orders.sql

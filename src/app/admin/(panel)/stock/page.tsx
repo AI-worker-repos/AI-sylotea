@@ -7,7 +7,7 @@ import {
 } from "@/shared/db/queries";
 import StockEditor from "./StockEditor";
 import ChangeRequestsPanel from "@/modules/admin/ui/ChangeRequestsPanel";
-import { getCurrentAdmin, isSuperAdmin } from "@/modules/admin/auth";
+import { getCurrentAdmin, isManager, isStaff, isSuperAdmin } from "@/modules/admin/auth";
 
 export const metadata: Metadata = { title: "Stock Management" };
 export const dynamic = "force-dynamic";
@@ -27,8 +27,13 @@ function asIntOrNull(value: unknown): number | null {
 
 export default async function AdminStockPage() {
   const admin = await getCurrentAdmin();
-  if (!admin || !isSuperAdmin(admin)) redirect("/admin");
-  const reviewMode = true;
+  if (
+    !admin ||
+    (!isSuperAdmin(admin) && !isManager(admin) && !isStaff(admin))
+  ) {
+    redirect("/admin");
+  }
+  const reviewMode = isSuperAdmin(admin) || isManager(admin);
 
   let fetchError = false;
   let matrix: Array<{
@@ -57,7 +62,12 @@ export default async function AdminStockPage() {
       stockRows.map((r) => [`${r.product_id}:${r.variant_label}`, r]),
     );
 
-    matrix = dbProducts.flatMap((product) => {
+    const scopedProducts =
+      isManager(admin) || isStaff(admin)
+        ? dbProducts.filter((p) => p.owner_store_id === admin.storeId)
+        : dbProducts;
+
+    matrix = scopedProducts.flatMap((product) => {
       const variants = Array.isArray(product.variants) ? product.variants : [];
       return variants.map((variant) => {
         const key = `${product.id}:${variant.label}`;

@@ -127,16 +127,47 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid category slug." }, { status: 400 });
   }
 
-  if (!canWriteCatalogDirectly(auth.admin)) {
-    return NextResponse.json({ error: "Only an admin can change the catalog." }, { status: 403 });
-  }
-
   const store = await getStoreById(parsed.owner_store_id);
   if (!store) {
     return NextResponse.json({ error: "Store not found." }, { status: 400 });
   }
 
+  // Managers create drafts; admins can create live (or draft via is_active=false).
+  if (isManager(auth.admin) && auth.admin.kind === "user") {
+    const { createDraftProduct } = await import("@/modules/catalog/product-lifecycle");
+    const result = await createDraftProduct(
+      {
+        slug: parsed.slug,
+        name: parsed.name,
+        description: parsed.description,
+        category_slug: parsed.category_slug,
+        image_url: parsed.image_url,
+        image_path: parsed.image_path ?? null,
+        is_featured: parsed.is_featured,
+        sort_order: parsed.sort_order,
+        owner_store_id: auth.admin.storeId ?? store.id,
+        variants: parsed.variants,
+      },
+      {
+        id: auth.admin.id,
+        role: auth.admin.role,
+        username: auth.admin.username,
+        storeId: auth.admin.storeId,
+      },
+      auditMetaFrom(request.headers),
+    );
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+    return NextResponse.json({ ok: true, productId: result.productId, draft: true }, { status: 201 });
+  }
+
+  if (!canWriteCatalogDirectly(auth.admin)) {
+    return NextResponse.json({ error: "Only an admin can change the catalog." }, { status: 403 });
+  }
+
   try {
+    const publish_state = parsed.is_active ? "live" : "draft";
     const productId = await createProduct({
       slug: parsed.slug,
       name: parsed.name,
@@ -148,6 +179,7 @@ export async function POST(request: NextRequest) {
       is_featured: parsed.is_featured,
       sort_order: parsed.sort_order,
       owner_store_id: store.id,
+      publish_state,
     });
 
     await upsertVariants(productId, parsed.variants);
@@ -160,7 +192,7 @@ export async function POST(request: NextRequest) {
         entityType: "product",
         entityId: String(productId),
         oldValues: null,
-        newValues: { ownerStoreId: store.id, storeName: store.name },
+        newValues: { ownerStoreId: store.id, storeName: store.name, publish_state },
         status: "success",
         meta: auditMetaFrom(request.headers),
       });

@@ -3,9 +3,14 @@ import { z, ZodError } from "zod";
 import { upsertStockRow, getProductById } from "@/shared/db/queries";
 import { revalidatePath } from "next/cache";
 import {
-  requireSuperAdmin,
-  canWriteCatalogDirectly,
+  requireAdmin,
+  isSuperAdmin,
+  isManager,
+  isStaff,
 } from "@/modules/admin/auth";
+import { can } from "@/modules/admin/permissions";
+import { createCatalogChangeRequest } from "@/modules/admin/repository";
+import { auditMetaFrom, writeAudit } from "@/modules/admin/audit";
 
 const stockRowSchema = z.object({
   product_id: z.number().int().positive(),
@@ -19,8 +24,11 @@ const stockBodySchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const auth = await requireSuperAdmin();
+  const auth = await requireAdmin();
   if (auth.error) return auth.error;
+  if (auth.admin.kind !== "user") {
+    return NextResponse.json({ error: "Not allowed." }, { status: 403 });
+  }
 
   let body: unknown;
   try {
@@ -42,8 +50,54 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  if (!canWriteCatalogDirectly(auth.admin)) {
-    return NextResponse.json({ error: "Only an admin can change the catalog." }, { status: 403 });
+  const meta = auditMetaFrom(request.headers);
+
+  // Staff → request for manager approval (never admin)
+  if (isStaff(auth.admin) && can(auth.admin.role, "stock.request")) {
+    const requestId = await createCatalogChangeRequest({
+      entity: "stock",
+      action: "update",
+      kind: "staff_stock_update",
+      targetId: parsed.rows[0]?.product_id ?? null,
+      payload: { rows: parsed.rows },
+      requestedBy: auth.admin.id,
+    });
+    await writeAudit({
+      actorId: auth.admin.id,
+      actorRole: auth.admin.role,
+      actorUsername: auth.admin.username,
+      action: "stock.request",
+      entityType: "stock",
+      entityId: String(requestId),
+      newValues: { rows: parsed.rows.length },
+      status: "success",
+      meta,
+    });
+    return NextResponse.json({
+      ok: true,
+      pending: true,
+      requestId,
+      message: "Stock update submitted for manager approval.",
+    });
+  }
+
+  if (!can(auth.admin.role, "stock.update_direct")) {
+    return NextResponse.json({ error: "You cannot update stock." }, { status: 403 });
+  }
+
+  // Scope: managers only touch own-store products
+  if (isManager(auth.admin)) {
+    for (const row of parsed.rows) {
+      const product = await getProductById(row.product_id).catch(() => null);
+      if (!product || product.owner_store_id !== auth.admin.storeId) {
+        return NextResponse.json(
+          { error: "You can only update stock for your own products." },
+          { status: 403 },
+        );
+      }
+    }
+  } else if (!isSuperAdmin(auth.admin)) {
+    return NextResponse.json({ error: "Not allowed." }, { status: 403 });
   }
 
   try {
@@ -63,6 +117,18 @@ export async function POST(request: NextRequest) {
         if (product?.slug) revalidatePath(`/product/${product.slug}`);
       }),
     );
+
+    await writeAudit({
+      actorId: auth.admin.id,
+      actorRole: auth.admin.role,
+      actorUsername: auth.admin.username,
+      action: "stock.update",
+      entityType: "stock",
+      entityId: String(productIds[0] ?? ""),
+      newValues: { updated: parsed.rows.length },
+      status: "success",
+      meta,
+    });
 
     return NextResponse.json({ ok: true, updated: parsed.rows.length });
   } catch (err) {
