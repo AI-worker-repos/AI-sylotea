@@ -199,6 +199,8 @@ These override earlier wording where they differ.
 
 **Run 4 status (5 Dec 2026):** implemented in code (customers + guest phone attach, customer_session, account UI, return_requests, refund reversals, disputes, admin/manager returns + customers directory). Re-run `001_schema.sql` → `002_catalog_seed.sql` → optional `003_demo_orders.sql` on the scratch DB. Prefer `CUSTOMER_SESSION_SECRET`.
 
+**Run 5 status (5 Dec 2026):** implemented in code (completed-shipment analytics, review-queue indicator, audit viewer, commission settlement flag). Re-run `001_schema.sql` → `002_catalog_seed.sql` → optional `003_demo_orders.sql` on the scratch DB.
+
 ## 15. Run 1 boundary
 
 Run 1 builds sign-in, stores, and ownership. It does not build agreements, product states, sub-orders, manager delivery prices, customer accounts, returns, or analytics. Managers can see their products and create their staff. They cannot publish, sell, or change delivery yet. The seeded house store owns the catalog so the shop stays up.

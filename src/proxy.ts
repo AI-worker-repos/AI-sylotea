@@ -68,6 +68,7 @@ function isManagerPath(pathname: string) {
     "/admin/orders",
     "/admin/offline",
     "/admin/returns",
+    "/admin/analytics",
   ];
   if (pathname === "/admin") return true;
   return prefixes.some(

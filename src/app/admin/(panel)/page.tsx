@@ -13,6 +13,11 @@ import { formatDateTimeBd } from "@/shared/lib/datetime";
 import OrderJumpForm from "./OrderJumpForm";
 import { getCurrentAdmin, isSuperAdmin } from "@/modules/admin/auth";
 import StoreHome from "./StoreHome";
+import {
+  getAnalyticsSummary,
+  getStoreBreakdown,
+} from "@/modules/analytics/repository";
+import { getReviewQueueSummary } from "@/modules/catalog/review-queue";
 
 export const metadata: Metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
@@ -126,19 +131,29 @@ export default async function AdminDashboard() {
   }
   const showRevenue = admin ? isSuperAdmin(admin) : false;
 
-  const [stats, unpaidCount, lowStock, pendingCounts] = await Promise.all([
-    getOrderStats(),
-    getUnpaidOrderCount(),
-    getLowStockItems(5).catch(() => []),
-    showRevenue
-      ? countPendingChangeRequests().catch(() => ({
-          product: 0,
-          category: 0,
-          stock: 0,
-          total: 0,
-        }))
-      : Promise.resolve({ product: 0, category: 0, stock: 0, total: 0 }),
-  ]);
+  const [stats, unpaidCount, lowStock, pendingCounts, analytics, reviewQueue, storeBreakdown] =
+    await Promise.all([
+      getOrderStats(),
+      getUnpaidOrderCount(),
+      getLowStockItems(5).catch(() => []),
+      showRevenue
+        ? countPendingChangeRequests().catch(() => ({
+            product: 0,
+            category: 0,
+            stock: 0,
+            total: 0,
+          }))
+        : Promise.resolve({ product: 0, category: 0, stock: 0, total: 0 }),
+      showRevenue
+        ? getAnalyticsSummary({}).catch(() => null)
+        : Promise.resolve(null),
+      showRevenue
+        ? getReviewQueueSummary().catch(() => null)
+        : Promise.resolve(null),
+      showRevenue
+        ? getStoreBreakdown({}).catch(() => [])
+        : Promise.resolve([]),
+    ]);
 
   const statusMap = Object.fromEntries(
     stats.byStatus.map((s) => [s.status, s.total]),
@@ -152,6 +167,138 @@ export default async function AdminDashboard() {
           <OrderJumpForm />
         </div>
       </div>
+
+      {showRevenue && reviewQueue && reviewQueue.totalPending > 0 && (
+        <Link
+          href="/admin/products"
+          className="block rounded-2xl border border-amber-200 bg-amber-50 p-5 transition-colors hover:border-amber-300"
+        >
+          <p className="font-bold text-amber-950">Review queue</p>
+          <p className="mt-1 text-sm text-amber-900/80">
+            {reviewQueue.totalPending} waiting
+            {reviewQueue.oldestAgeHuman
+              ? ` · oldest ${reviewQueue.oldestAgeHuman}`
+              : ""}
+            {" · "}
+            {reviewQueue.hiddenByEdit} hidden by pending edits
+            {" · "}
+            {reviewQueue.pendingFirstPublish} first publish ·{" "}
+            {reviewQueue.pendingEdits} edits
+          </p>
+        </Link>
+      )}
+
+      {showRevenue && analytics && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-bold text-[var(--color-dark)]">
+                Platform analytics
+              </h2>
+              <p className="text-sm text-gray-500">
+                Completed (delivered) this month · commission snapshots after refunds
+              </p>
+            </div>
+            <div className="flex gap-3 text-sm">
+              <Link
+                href="/admin/settlements"
+                className="font-semibold text-[var(--color-primary)] hover:underline"
+              >
+                Settlements
+              </Link>
+              <Link
+                href="/admin/audit"
+                className="font-semibold text-[var(--color-primary)] hover:underline"
+              >
+                Audit
+              </Link>
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl border border-[#e8eee4] bg-white p-5">
+              <p className="text-sm text-gray-500">Gross sales</p>
+              <p className="mt-1 text-2xl font-bold text-[var(--color-dark)]">
+                {formatPrice(analytics.all.grossSales)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#e8eee4] bg-white p-5">
+              <p className="text-sm text-gray-500">Platform revenue (net)</p>
+              <p className="mt-1 text-2xl font-bold text-[var(--color-primary)]">
+                {formatPrice(analytics.all.platformShareNet)}
+              </p>
+              <p className="mt-1 text-xs text-gray-400">
+                Gross {formatPrice(analytics.all.platformShareGross)} − refunds{" "}
+                {formatPrice(analytics.all.platformShareReversed)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#e8eee4] bg-white p-5">
+              <p className="text-sm text-gray-500">Unsettled debt</p>
+              <p className="mt-1 text-2xl font-bold text-[var(--color-dark)]">
+                {formatPrice(analytics.unsettledDebtBdt)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#e8eee4] bg-white p-5">
+              <p className="text-sm text-gray-500">Suspended products</p>
+              <p className="mt-1 text-2xl font-bold text-[var(--color-dark)]">
+                {analytics.suspendedProducts}
+              </p>
+              <p className="mt-1 text-xs text-gray-400">
+                Effective mix {analytics.all.effectiveRateBps / 100}%
+              </p>
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-2xl border border-[#e8eee4] bg-white p-5">
+              <p className="font-semibold text-[var(--color-dark)]">Online</p>
+              <p className="mt-2 text-sm text-gray-500">
+                Gross {formatPrice(analytics.online.grossSales)} · Revenue{" "}
+                {formatPrice(analytics.online.platformShareNet)} ·{" "}
+                {analytics.online.shipmentCount} shipments
+              </p>
+            </div>
+            <div className="rounded-2xl border border-[#e8eee4] bg-white p-5">
+              <p className="font-semibold text-[var(--color-dark)]">Offline</p>
+              <p className="mt-2 text-sm text-gray-500">
+                Gross {formatPrice(analytics.offline.grossSales)} · Revenue{" "}
+                {formatPrice(analytics.offline.platformShareNet)} ·{" "}
+                {analytics.offline.shipmentCount} shipments
+              </p>
+            </div>
+          </div>
+          {storeBreakdown.length > 0 && (
+            <div className="overflow-x-auto rounded-2xl border border-[#e8eee4] bg-white">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-[#e8eee4] bg-gray-50 text-xs font-semibold uppercase tracking-wider text-gray-500">
+                    <th className="px-4 py-3 text-left">Store</th>
+                    <th className="px-4 py-3 text-right">Gross</th>
+                    <th className="px-4 py-3 text-right">Platform net</th>
+                    <th className="px-4 py-3 text-right">Unsettled</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e8eee4]">
+                  {storeBreakdown.slice(0, 8).map((row) => (
+                    <tr key={row.storeId}>
+                      <td className="px-4 py-3 font-semibold text-[var(--color-dark)]">
+                        {row.storeName}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {formatPrice(row.totals.grossSales)}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {formatPrice(row.totals.platformShareNet)}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {formatPrice(row.unsettledDebtBdt)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
       {showRevenue && pendingCounts.total > 0 && (
         <section className="rounded-2xl border border-[#e8eee4] bg-white p-5">
