@@ -89,6 +89,8 @@ INSERT IGNORE INTO `role_permissions` (`role`, `permission`) VALUES
   ('admin', 'delivery.manage_own'),
   ('admin', 'orders.manage'),
   ('admin', 'offline.record'),
+  ('admin', 'returns.resolve_disputes'),
+  ('admin', 'customers.read_all'),
   ('admin', 'audit.read'),
   ('manager', 'staff.create'),
   ('manager', 'products.read_own'),
@@ -104,6 +106,7 @@ INSERT IGNORE INTO `role_permissions` (`role`, `permission`) VALUES
   ('manager', 'orders.read_own_shipments'),
   ('manager', 'orders.update_own_shipments'),
   ('manager', 'offline.record'),
+  ('manager', 'returns.manage_own'),
   ('staff', 'stock.request'),
   ('staff', 'products.submit_edit'),
   ('staff', 'offline.record');

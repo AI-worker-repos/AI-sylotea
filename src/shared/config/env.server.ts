@@ -38,5 +38,12 @@ export const dbName             = runtimeEnv("DB_NAME");
 export const adminPassword      = runtimeEnv("ADMIN_PASSWORD");
 export const adminSessionSecret = runtimeEnv("ADMIN_SESSION_SECRET");
 
+/**
+ * Customer account sessions. Prefer a dedicated secret; falls back to admin
+ * secret only so local/dev keeps working without a new env var.
+ */
+export const customerSessionSecret =
+  runtimeEnv("CUSTOMER_SESSION_SECRET") ?? adminSessionSecret;
+
 /** img.sylotea.com API key (file/image uploads) */
 export const imgApiKey          = runtimeEnv("IMG_API_KEY");

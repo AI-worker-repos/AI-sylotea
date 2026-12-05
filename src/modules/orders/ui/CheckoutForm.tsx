@@ -166,17 +166,22 @@ interface FieldErrors {
   customer_address?: string;
 }
 
-export default function CheckoutForm() {
+export default function CheckoutForm({
+  signedIn,
+}: {
+  signedIn?: { name: string; phone: string; email: string | null } | null;
+} = {}) {
   const router = useRouter();
   const { lines, clearCart } = useCartStore();
   const [mounted, setMounted] = useState(false);
   const [status, setStatus] = useState<"idle" | "sending">("idle");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const locked = Boolean(signedIn);
 
   const [form, setForm] = useState<FormState>({
-    customer_name: "",
-    customer_phone: "",
-    customer_email: "",
+    customer_name: signedIn?.name ?? "",
+    customer_phone: signedIn?.phone ?? "",
+    customer_email: signedIn?.email ?? "",
     division: "",
     district: "",
     upazila: "",
@@ -405,7 +410,11 @@ export default function CheckoutForm() {
         {/* ── Section 1: Contact ── */}
         <div className="rounded-2xl border border-[#e8eee4] bg-white p-5 sm:p-7">
           <h2 className="text-lg font-bold text-[var(--color-dark)]">Contact details</h2>
-          <p className="mt-0.5 text-sm text-gray-500">We will call you to confirm your order.</p>
+          <p className="mt-0.5 text-sm text-gray-500">
+            {locked
+              ? "Signed in — name, phone, and email are locked. You can still edit the delivery address."
+              : "We will call you to confirm your order."}
+          </p>
 
           <div className="mt-5 space-y-4">
             <FieldWrap label="Full name" htmlFor="customer_name" error={fieldErrors.customer_name}>
@@ -416,7 +425,8 @@ export default function CheckoutForm() {
                 onChange={(e) => set("customer_name", e.target.value)}
                 autoComplete="name"
                 placeholder="Your full name"
-                className={fieldErrors.customer_name ? fieldError : fieldBase}
+                readOnly={locked}
+                className={`${fieldErrors.customer_name ? fieldError : fieldBase}${locked ? " opacity-80" : ""}`}
               />
             </FieldWrap>
 
@@ -435,7 +445,8 @@ export default function CheckoutForm() {
                 onChange={(e) => set("customer_phone", e.target.value)}
                 autoComplete="tel"
                 placeholder="017XXXXXXXX"
-                className={fieldErrors.customer_phone ? fieldError : fieldBase}
+                readOnly={locked}
+                className={`${fieldErrors.customer_phone ? fieldError : fieldBase}${locked ? " opacity-80" : ""}`}
               />
             </FieldWrap>
 
@@ -454,7 +465,8 @@ export default function CheckoutForm() {
                 onChange={(e) => set("customer_email", e.target.value)}
                 autoComplete="email"
                 placeholder="you@example.com"
-                className={fieldErrors.customer_email ? fieldError : fieldBase}
+                readOnly={locked}
+                className={`${fieldErrors.customer_email ? fieldError : fieldBase}${locked ? " opacity-80" : ""}`}
               />
             </FieldWrap>
           </div>

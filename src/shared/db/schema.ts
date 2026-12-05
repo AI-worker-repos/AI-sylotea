@@ -159,12 +159,42 @@ export const product_variants = mysqlTable(
 
 export type ProductVariant = typeof product_variants.$inferSelect;
 
+/* ─── customers (guest / registered) ─────────────────────────────── */
+export const customers = mysqlTable(
+  "customers",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    /** Normalised BD mobile 01XXXXXXXXX — guest identity key. */
+    phone: varchar("phone", { length: 20 }).notNull().unique(),
+    email: varchar("email", { length: 200 }),
+    name: varchar("name", { length: 100 }).notNull(),
+    /** Null while guest; set on register. */
+    password_hash: varchar("password_hash", { length: 255 }),
+    is_guest: boolean("is_guest").notNull().default(true),
+    /** Reserved for OTP — unused in Run 4. */
+    phone_verified_at: datetime("phone_verified_at"),
+    created_at: datetime("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updated_at: datetime("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .$onUpdateFn(() => new Date()),
+  },
+  (t) => [index("idx_customers_email").on(t.email)],
+);
+
+export type Customer = typeof customers.$inferSelect;
+
 /* ─── orders ─────────────────────────────────────────────────────── */
 export const orders = mysqlTable(
   "orders",
   {
     id: int("id").autoincrement().primaryKey(),
     order_ref: varchar("order_ref", { length: 20 }).notNull().unique(),
+    customer_id: int("customer_id").references(() => customers.id, {
+      onDelete: "set null",
+    }),
     customer_name: varchar("customer_name", { length: 100 }).notNull(),
     customer_phone: varchar("customer_phone", { length: 20 }).notNull(),
     customer_email: varchar("customer_email", { length: 200 }).notNull(),
@@ -219,6 +249,7 @@ export const orders = mysqlTable(
     index("idx_orders_created_at").on(t.created_at),
     index("idx_orders_customer_phone").on(t.customer_phone),
     index("idx_orders_sale_channel").on(t.sale_channel),
+    index("idx_orders_customer_id").on(t.customer_id),
   ],
 );
 
@@ -308,6 +339,83 @@ export const order_lines = mysqlTable(
 );
 
 export type OrderLine = typeof order_lines.$inferSelect;
+
+/* ─── return_requests ────────────────────────────────────────────── */
+export const RETURN_STATUSES = [
+  "requested",
+  "manager_approved",
+  "manager_rejected",
+  "refunded",
+  "disputed",
+  "admin_resolved",
+] as const;
+export type ReturnStatus = (typeof RETURN_STATUSES)[number];
+
+export const RETURN_REASONS = [
+  "damaged",
+  "wrong_item",
+  "not_received",
+  "other",
+] as const;
+export type ReturnReason = (typeof RETURN_REASONS)[number];
+
+export const return_requests = mysqlTable(
+  "return_requests",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    order_id: int("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    shipment_id: int("shipment_id")
+      .notNull()
+      .references(() => order_shipments.id, { onDelete: "cascade" }),
+    customer_id: int("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "restrict" }),
+    status: mysqlEnum("status", [
+      "requested",
+      "manager_approved",
+      "manager_rejected",
+      "refunded",
+      "disputed",
+      "admin_resolved",
+    ])
+      .notNull()
+      .default("requested"),
+    reason: varchar("reason", { length: 40 }).notNull(),
+    customer_note: text("customer_note"),
+    requested_amount_bdt: int("requested_amount_bdt").notNull(),
+    approved_amount_bdt: int("approved_amount_bdt"),
+    platform_share_reversed: int("platform_share_reversed").notNull().default(0),
+    manager_net_reversed: int("manager_net_reversed").notNull().default(0),
+    refunded_at: datetime("refunded_at"),
+    decided_by: int("decided_by"),
+    decided_at: datetime("decided_at"),
+    decision_note: text("decision_note"),
+    dispute_opened_by: mysqlEnum("dispute_opened_by", [
+      "customer",
+      "manager",
+      "admin",
+    ]),
+    dispute_note: text("dispute_note"),
+    admin_resolution_note: text("admin_resolution_note"),
+    created_at: datetime("created_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    updated_at: datetime("updated_at")
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`)
+      .$onUpdateFn(() => new Date()),
+  },
+  (t) => [
+    index("idx_returns_shipment").on(t.shipment_id),
+    index("idx_returns_customer_status").on(t.customer_id, t.status),
+    index("idx_returns_status").on(t.status),
+    index("idx_returns_order").on(t.order_id),
+  ],
+);
+
+export type ReturnRequest = typeof return_requests.$inferSelect;
 
 /* ─── store_delivery_rates ───────────────────────────────────────── */
 export const DELIVERY_ZONES = [
