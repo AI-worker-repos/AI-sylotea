@@ -13,10 +13,11 @@
 --   4. products                 → FK categories(slug), stores(id)
 --   5. product_variants         → FK products(id) CASCADE
 --   6. catalog_change_requests  → FK admin_users(id)
---   7. orders
---   8. order_lines              → FK orders(id) CASCADE
---   9. role_permissions
---  10. audit_log                (append-only; triggers reject UPDATE/DELETE)
+--   7. commission_rate_versions → FK stores(id), admin_users(id)
+--   8. orders
+--   9. order_lines              → FK orders(id) CASCADE
+--  10. role_permissions
+--  11. audit_log                (append-only; triggers reject UPDATE/DELETE)
 -- ═══════════════════════════════════════════════════════════════════════════
 
 SET NAMES utf8mb4;
@@ -27,6 +28,7 @@ DROP TABLE IF EXISTS `audit_log`;
 DROP TABLE IF EXISTS `role_permissions`;
 DROP TABLE IF EXISTS `order_lines`;
 DROP TABLE IF EXISTS `orders`;
+DROP TABLE IF EXISTS `commission_rate_versions`;
 DROP TABLE IF EXISTS `catalog_change_requests`;
 DROP TABLE IF EXISTS `product_variants`;
 DROP TABLE IF EXISTS `products`;
@@ -85,10 +87,16 @@ CREATE TABLE `products` (
   `category_slug` varchar(100) NOT NULL,
   `image_url`     varchar(500) NOT NULL,
   `image_path`    varchar(500) DEFAULT NULL,
-  `is_active`      boolean      NOT NULL DEFAULT true,
+  `is_active`      boolean      NOT NULL DEFAULT true
+                COMMENT 'Compat mirror of publish_state=live; writers must keep in sync',
   `is_featured`    boolean      NOT NULL DEFAULT false,
   `sort_order`     int          NOT NULL DEFAULT 0,
   `owner_store_id` int          NOT NULL,
+  `publish_state`  enum('draft','pending_publish','rejected_publish','live','edit_pending','suspended')
+                                NOT NULL DEFAULT 'draft',
+  `last_approved_snapshot` json DEFAULT NULL
+                COMMENT 'Last admin-approved product+variants payload for withdraw restore',
+  `rejection_reason` text DEFAULT NULL,
   `created_at`     datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at`    datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT `products_id`          PRIMARY KEY (`id`),
@@ -98,6 +106,7 @@ CREATE TABLE `products` (
 CREATE INDEX `idx_products_category` ON `products` (`category_slug`);
 CREATE INDEX `idx_products_active`   ON `products` (`is_active`);
 CREATE INDEX `idx_products_featured` ON `products` (`is_featured`);
+CREATE INDEX `idx_products_publish_state` ON `products` (`publish_state`);
 
 ALTER TABLE `products`
   ADD CONSTRAINT `products_category_slug_fk`
@@ -178,15 +187,28 @@ ALTER TABLE `stores`
 
 
 -- ── 5. catalog_change_requests ───────────────────────────────────────────────
--- Catalog requests stay until an admin approves them.
+-- Product publish/edit, category requests, staff suggestions, staff stock.
 
 CREATE TABLE `catalog_change_requests` (
   `id`           int  NOT NULL AUTO_INCREMENT,
   `entity`       enum('product','category','stock') NOT NULL,
   `action`       enum('create','update','delete') NOT NULL,
+  `kind`         enum(
+                   'legacy',
+                   'category_create',
+                   'category_update',
+                   'product_publish',
+                   'product_edit',
+                   'staff_product_suggestion',
+                   'staff_stock_update'
+                 ) NOT NULL DEFAULT 'legacy',
   `target_id`    int  DEFAULT NULL COMMENT 'NULL for create',
   `payload`      text NOT NULL,
-  `status`       enum('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+  `approved_payload` text DEFAULT NULL
+                 COMMENT 'Admin approve-with-edits payload; applied instead of payload',
+  `parent_request_id` int DEFAULT NULL
+                 COMMENT 'Staff suggestion that promoted this manager edit',
+  `status`       enum('pending','approved','rejected','withdrawn') NOT NULL DEFAULT 'pending',
   `requested_by` int  NOT NULL,
   `reviewed_by`  int  DEFAULT NULL,
   `review_note`  text,
@@ -197,11 +219,48 @@ CREATE TABLE `catalog_change_requests` (
 
 CREATE INDEX `idx_ccr_status`        ON `catalog_change_requests` (`status`);
 CREATE INDEX `idx_ccr_entity_status` ON `catalog_change_requests` (`entity`, `status`);
+CREATE INDEX `idx_ccr_kind_status`   ON `catalog_change_requests` (`kind`, `status`);
 CREATE INDEX `idx_ccr_requested_by`  ON `catalog_change_requests` (`requested_by`);
+CREATE INDEX `idx_ccr_target`        ON `catalog_change_requests` (`entity`, `target_id`, `status`);
 
 ALTER TABLE `catalog_change_requests`
   ADD CONSTRAINT `fk_ccr_requested_by`
   FOREIGN KEY (`requested_by`) REFERENCES `admin_users` (`id`)
+  ON DELETE RESTRICT ON UPDATE NO ACTION;
+
+
+-- ── 5b. commission_rate_versions ─────────────────────────────────────────────
+-- Append-only agreement versions per store channel. Never delete history rows.
+-- Accept flips prior accepted → superseded in the same transaction.
+
+CREATE TABLE `commission_rate_versions` (
+  `id`             int          NOT NULL AUTO_INCREMENT,
+  `store_id`       int          NOT NULL,
+  `channel`        enum('online','offline') NOT NULL,
+  `rate_bps`       int          NOT NULL
+                   COMMENT 'Basis points; 1500 = 15.00%',
+  `offered_by`     int          NOT NULL,
+  `offered_at`     datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `responded_at`   datetime     DEFAULT NULL,
+  `effective_from` datetime     DEFAULT NULL,
+  `status`         enum('offered','accepted','rejected','superseded') NOT NULL DEFAULT 'offered',
+  `note`           text,
+  CONSTRAINT `commission_rate_versions_id` PRIMARY KEY (`id`),
+  CONSTRAINT `chk_commission_rate_bps` CHECK (`rate_bps` >= 0 AND `rate_bps` <= 10000)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX `idx_crv_store_channel_status`
+  ON `commission_rate_versions` (`store_id`, `channel`, `status`);
+CREATE INDEX `idx_crv_status` ON `commission_rate_versions` (`status`);
+
+ALTER TABLE `commission_rate_versions`
+  ADD CONSTRAINT `fk_crv_store`
+  FOREIGN KEY (`store_id`) REFERENCES `stores` (`id`)
+  ON DELETE RESTRICT ON UPDATE CASCADE;
+
+ALTER TABLE `commission_rate_versions`
+  ADD CONSTRAINT `fk_crv_offered_by`
+  FOREIGN KEY (`offered_by`) REFERENCES `admin_users` (`id`)
   ON DELETE RESTRICT ON UPDATE NO ACTION;
 
 

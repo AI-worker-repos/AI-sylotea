@@ -16,10 +16,15 @@ const ADMIN_LINKS = [
 const MANAGER_LINKS = [
   { href: "/admin", label: "Home", exact: true },
   { href: "/admin/products", label: "Products" },
+  { href: "/admin/commissions", label: "Commissions" },
+  { href: "/admin/stock", label: "Stock" },
   { href: "/admin/staff", label: "Staff" },
 ] as const;
 
-const STAFF_LINKS = [{ href: "/admin", label: "Home", exact: true }] as const;
+const STAFF_LINKS = [
+  { href: "/admin", label: "Home", exact: true },
+  { href: "/admin/stock", label: "Stock" },
+] as const;
 
 function isActive(pathname: string, href: string, exact?: boolean) {
   if (exact) return pathname === href;

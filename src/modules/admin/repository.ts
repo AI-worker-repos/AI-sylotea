@@ -14,6 +14,7 @@ import type {
   StoreType,
   ChangeRequestEntity,
   ChangeRequestAction,
+  ChangeRequestKind,
   ChangeRequestStatus,
   CatalogChangeRequest,
 } from "@/shared/db/schema";
@@ -195,15 +196,19 @@ export type CatalogChangeRequestWithRequester = CatalogChangeRequest & {
 export async function createCatalogChangeRequest(input: {
   entity: ChangeRequestEntity;
   action: ChangeRequestAction;
+  kind?: ChangeRequestKind;
   targetId?: number | null;
   payload: unknown;
   requestedBy: number;
+  parentRequestId?: number | null;
 }): Promise<number> {
   const [result] = await db.insert(catalog_change_requests).values({
     entity: input.entity,
     action: input.action,
+    kind: input.kind ?? "legacy",
     target_id: input.targetId ?? null,
     payload: JSON.stringify(input.payload),
+    parent_request_id: input.parentRequestId ?? null,
     status: "pending",
     requested_by: input.requestedBy,
   });
@@ -298,7 +303,7 @@ export async function countPendingForTarget(
 
 export async function markCatalogChangeRequest(
   id: number,
-  status: "approved" | "rejected",
+  status: "approved" | "rejected" | "withdrawn",
   reviewedBy: number,
   reviewNote?: string | null,
 ): Promise<boolean> {
@@ -319,11 +324,26 @@ export async function markCatalogChangeRequest(
   return (result as { affectedRows: number }).affectedRows > 0;
 }
 
-/** Staff cancels their own pending request. */
+/** Mark a pending product edit/publish as withdrawn (keeps history). */
+export async function withdrawCatalogChangeRequest(
+  id: number,
+  actorId: number,
+): Promise<boolean> {
+  return markCatalogChangeRequest(id, "withdrawn", actorId, "Withdrawn by requester");
+}
+
+/** Staff cancels their own pending legacy request (delete) or withdraws typed ones. */
 export async function cancelCatalogChangeRequest(
   id: number,
   requestedBy: number,
 ): Promise<boolean> {
+  const existing = await getCatalogChangeRequestById(id);
+  if (!existing || existing.requested_by !== requestedBy || existing.status !== "pending") {
+    return false;
+  }
+  if (existing.kind !== "legacy") {
+    return withdrawCatalogChangeRequest(id, requestedBy);
+  }
   const [result] = await db
     .delete(catalog_change_requests)
     .where(

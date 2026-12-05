@@ -59,7 +59,11 @@ describe("run 1 permissions and ownership", () => {
         expect(seed).toContain(`('${role}', '${permission}')`);
       }
     }
-    expect(ROLE_PERMISSIONS.staff).toEqual([]);
+    // Run 2 grants staff stock.request + products.submit_edit (suggestions).
+    expect(ROLE_PERMISSIONS.staff).toEqual([
+      "stock.request",
+      "products.submit_edit",
+    ]);
   });
 });
 
@@ -77,6 +81,7 @@ describe("storefront product shape", () => {
       is_active: true,
       is_featured: false,
       sort_order: 1,
+      publish_state: "live",
       created_at: new Date("2026-01-01T00:00:00Z"),
       updated_at: new Date("2026-01-01T00:00:00Z"),
       variants: [],

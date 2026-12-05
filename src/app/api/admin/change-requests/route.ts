@@ -5,17 +5,25 @@ import {
   countPendingChangeRequests,
 } from "@/shared/db/queries";
 import {
-  requireSuperAdmin,
+  requireAdmin,
   isSuperAdmin,
+  isManager,
 } from "@/modules/admin/auth";
 import {
   CHANGE_REQUEST_ENTITIES,
   CHANGE_REQUEST_STATUSES,
 } from "@/shared/db/schema";
+import { getProductById } from "@/modules/catalog/repository";
 
 export async function GET(request: NextRequest) {
-  const auth = await requireSuperAdmin();
+  const auth = await requireAdmin();
   if (auth.error) return auth.error;
+  if (
+    auth.admin.kind !== "user" ||
+    (!isSuperAdmin(auth.admin) && !isManager(auth.admin))
+  ) {
+    return NextResponse.json({ error: "Not found." }, { status: 404 });
+  }
 
   const { searchParams } = request.nextUrl;
   const entityParam = searchParams.get("entity");
@@ -35,26 +43,40 @@ export async function GET(request: NextRequest) {
   }
 
   const requestedBy =
-    mine || !isSuperAdmin(auth.admin)
-      ? auth.admin.kind === "user"
-        ? auth.admin.id
-        : undefined
+    mine
+      ? auth.admin.id
       : undefined;
 
   try {
-    const [requests, counts] = await Promise.all([
-      listCatalogChangeRequests({
-        entity: entityParse?.success ? entityParse.data : undefined,
-        status: statusParse.data,
-        requestedBy,
-        limit: 100,
-      }),
-      isSuperAdmin(auth.admin)
-        ? countPendingChangeRequests()
-        : Promise.resolve({ product: 0, category: 0, stock: 0, total: 0 }),
-    ]);
+    let requests = await listCatalogChangeRequests({
+      entity: entityParse?.success ? entityParse.data : undefined,
+      status: statusParse.data,
+      requestedBy,
+      limit: 100,
+    });
 
-    // Normalize for JSON clients: Dates → ISO, payload always a string.
+    // Managers only see own-store product/stock requests (and their own category requests).
+    if (isManager(auth.admin) && auth.admin.storeId != null) {
+      const storeId = auth.admin.storeId;
+      const filtered = [];
+      for (const r of requests) {
+        if (r.entity === "category") {
+          if (r.requested_by === auth.admin.id) filtered.push(r);
+          continue;
+        }
+        if (r.target_id == null) continue;
+        if (r.entity === "stock" || r.entity === "product") {
+          const product = await getProductById(r.target_id).catch(() => null);
+          if (product && product.owner_store_id === storeId) filtered.push(r);
+        }
+      }
+      requests = filtered;
+    }
+
+    const counts = isSuperAdmin(auth.admin)
+      ? await countPendingChangeRequests()
+      : { product: 0, category: 0, stock: 0, total: 0 };
+
     const safeRequests = requests.map((r) => ({
       ...r,
       created_at:

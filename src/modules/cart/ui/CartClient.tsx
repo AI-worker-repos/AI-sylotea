@@ -9,9 +9,40 @@ import FreeDeliveryProgress from "@/modules/cart/ui/FreeDeliveryProgress";
 import OrderSummary from "@/modules/cart/ui/OrderSummary";
 
 export default function CartClient() {
-  const { lines } = useCartStore();
+  const { lines, removeLine } = useCartStore();
   const [mounted, setMounted] = useState(false);
+  const [removedNotice, setRemovedNotice] = useState(false);
+
   useEffect(() => setMounted(true), []);
+
+  useEffect(() => {
+    if (!mounted || lines.length === 0) return;
+    const slugs = [...new Set(lines.map((l) => l.slug))];
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/catalog/availability?slugs=${encodeURIComponent(slugs.join(","))}`,
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { live?: string[] };
+        const live = new Set(data.live ?? []);
+        let removed = false;
+        for (const line of lines) {
+          if (!live.has(line.slug)) {
+            removeLine(line.productId, line.variantLabel);
+            removed = true;
+          }
+        }
+        if (!cancelled && removed) setRemovedNotice(true);
+      } catch {
+        /* ignore — checkout still validates server-side */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mounted, lines, removeLine]);
 
   if (!mounted) return <div className="min-h-[40vh]" aria-hidden="true" />;
 
@@ -44,6 +75,11 @@ export default function CartClient() {
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8">
       <div>
+        {removedNotice && (
+          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            Some items are no longer available and were removed from your cart.
+          </div>
+        )}
         {/* Free delivery progress */}
         <div className="mb-4 rounded-2xl border border-[#e8eee4] bg-white">
           <FreeDeliveryProgress subtotal={totals.subtotal} />

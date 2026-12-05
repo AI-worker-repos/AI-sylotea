@@ -33,6 +33,7 @@ src/
 6. **Roles** are `admin` | `manager` | `staff` (plus bootstrap). Managers and staff always have a `store_id`.
 7. **Product ownership** is `products.owner_store_id`. Storefront queries must omit it (`PUBLIC_PRODUCT_COLUMNS`).
 8. **Audit** writes go through `modules/admin/audit.ts`. The MySQL table is append-only (UPDATE/DELETE triggers).
+9. **Run 2:** `commission_rate_versions` (per-store channel agreements) and `products.publish_state` (draft → pending_publish → live ↔ edit_pending → suspended). Only `live` is sellable on shop/cart/counter. Commission snapshots on orders are Run 3.
 
 ## Compatibility
 

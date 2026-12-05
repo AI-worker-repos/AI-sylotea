@@ -4,6 +4,7 @@ import { getCurrentAdmin, isSuperAdmin } from "@/modules/admin/auth";
 import { getStoreById, listUsersByStore } from "@/modules/admin/repository";
 import StaffCreateForm from "../../staff/StaffCreateForm";
 import StaffActiveButton from "../../staff/StaffActiveButton";
+import CommissionPanel from "@/modules/admin/ui/CommissionPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +40,8 @@ export default async function ManagerStorePage({ params }: Props) {
           {store.manager_user_id ? "" : " · no manager assigned"}
         </p>
       </div>
+
+      <CommissionPanel storeId={store.id} storeType={store.store_type} mode="admin" />
 
       <section className="rounded-2xl border border-[#e8eee4] bg-white p-6">
         <h2 className="mb-4 font-bold text-[var(--color-dark)]">Add staff</h2>

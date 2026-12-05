@@ -188,6 +188,8 @@ These override earlier wording where they differ.
 |---|---|---|
 | 1 | Admin, manager, staff, stores, product owner, audit log | None. Shop still uses today's zone delivery |
 | 2 | Commission agreements and the product state machine | Hidden products leave the shop, cart, and counter |
+
+**Run 2 status (5 Dec 2026):** implemented in code (commission_rate_versions, publish_state lifecycle, thin admin APIs + manager UI). Re-run `001_schema.sql` → `002_catalog_seed.sql` → optional `003_demo_orders.sql` on the scratch DB.
 | 3 | Sub-orders, per-manager zone prices, commission snapshot, offline attempter | Checkout sums one zone charge per store; one order, several shipments |
 | 4 | Customer accounts, guest phone identity, returns, refunds, disputes | Checkout account behavior and a return request |
 | 5 | Analytics, review queue, remaining audit coverage, commission settlement flag | Admin and manager dashboards |

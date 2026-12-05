@@ -11,9 +11,14 @@ import {
 } from "@/shared/db/queries";
 import { revalidatePath } from "next/cache";
 import {
+  requireAdmin,
   requireSuperAdmin,
   canWriteCatalogDirectly,
+  isManager,
 } from "@/modules/admin/auth";
+import { can } from "@/modules/admin/permissions";
+import { createCatalogChangeRequest } from "@/modules/admin/repository";
+import { auditMetaFrom, writeAudit } from "@/modules/admin/audit";
 
 const createCategorySchema = z.object({
   slug: z
@@ -46,8 +51,11 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireSuperAdmin();
+  const auth = await requireAdmin();
   if (auth.error) return auth.error;
+  if (auth.admin.kind !== "user") {
+    return NextResponse.json({ error: "Not allowed." }, { status: 403 });
+  }
 
   let body: unknown;
   try {
@@ -67,6 +75,33 @@ export async function POST(request: NextRequest) {
       );
     }
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+
+  if (isManager(auth.admin) && can(auth.admin.role, "categories.request")) {
+    const requestId = await createCatalogChangeRequest({
+      entity: "category",
+      action: "create",
+      kind: "category_create",
+      payload: parsed,
+      requestedBy: auth.admin.id,
+    });
+    await writeAudit({
+      actorId: auth.admin.id,
+      actorRole: auth.admin.role,
+      actorUsername: auth.admin.username,
+      action: "category.request",
+      entityType: "category",
+      entityId: String(requestId),
+      newValues: { slug: parsed.slug },
+      status: "success",
+      meta: auditMetaFrom(request.headers),
+    });
+    return NextResponse.json({
+      ok: true,
+      pending: true,
+      requestId,
+      message: "Category request submitted for admin approval.",
+    });
   }
 
   if (!canWriteCatalogDirectly(auth.admin)) {
