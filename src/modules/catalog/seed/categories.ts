@@ -1,11 +1,8 @@
 /**
  * DEPRECATED runtime usage — categories now live in the `categories` database table.
- * Use `getActiveCategories()` from `src/lib/db/queries.ts` in server components.
+ * Use catalog repository helpers in server components.
  *
- * This file is kept only so legacy imports (including `src/data/products.ts`) continue
- * to compile.  The `categories` array and `categoryBySlug` map are no longer imported
- * by any storefront or admin page; they are used only as a reference for the phpMyAdmin
- * seed in migration 0004_categories_and_stock_phpmyadmin.sql.
+ * Kept as TS fallback / reference matching `002_catalog_seed.sql` (v1 dump, minus mouse-g).
  */
 
 /** Any valid category slug.  Was a union type; now an alias for `string` so DB-driven
@@ -20,7 +17,7 @@ export interface Category {
   description: string;
 }
 
-/** Seed data — matches the INSERT in migration 0004. */
+/** Seed data — matches categories in `002_catalog_seed.sql`. */
 export const categories: Category[] = [
   {
     slug: "tea",
@@ -84,6 +81,30 @@ export const categories: Category[] = [
     emoji: "🍚",
     image: "https://img.sylotea.com/uploads/main/2026/11/9dd4140e6acc01b242a5fed9a430351b.webp",
     description: "Fragrant Bangladeshi rice varieties: Basmati, Chinigura, and Katari Atop.",
+  },
+  {
+    slug: "lentils-pulses",
+    label: "Lentils & Pulses",
+    emoji: "🫛",
+    image: "https://img.sylotea.com/uploads/sylotea/2026/11/91e5c2f650647ca5363e98a320398aa7.webp",
+    description:
+      "Everyday dals for the Bangladeshi kitchen — masoor, moong, cholar, and mashkolai, cleaned and packed for the week’s cooking.",
+  },
+  {
+    slug: "flour-grains",
+    label: "Flour & Grains",
+    emoji: "🌾",
+    image: "https://img.sylotea.com/uploads/sylotea/2026/11/b83219e76f682c656240a4521ccc1d6b.webp",
+    description:
+      "Milled grains for the daily kitchen: atta for ruti, suji for halwa and semai, besan for batter, and rice flour for pithas.",
+  },
+  {
+    slug: "pickles",
+    label: "Pickles",
+    emoji: "🥒",
+    image: "https://img.sylotea.com/uploads/sylotea/2026/11/4f4cf076d90537eff4f37e0931627eec.webp",
+    description:
+      "Small-batch achars in mustard oil, with the sharp, savoury taste of a Sylheti kitchen. A spoonful beside rice, dal, or khichuri.",
   },
 ];
 

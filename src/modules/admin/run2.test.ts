@@ -112,7 +112,8 @@ describe("run 2 schema", () => {
   it("seeds house products as live", () => {
     const seed = readFileSync("src/shared/db/migrations/002_catalog_seed.sql", "utf8");
     expect(seed).toContain("publish_state");
-    expect(seed).toContain(", 'live',");
+    // Compact VALUES form: ...,'live',1)
+    expect(seed).toMatch(/,'live',\s*1\)/);
   });
 });
 
