@@ -11,7 +11,7 @@ import {
   hasActiveSuperAdmin,
   createAdminUser,
   getAdminUserByUsername,
-} from "@/shared/db/queries";
+} from "@/modules/admin/repository";
 import { hashPassword, MIN_PASSWORD_LENGTH } from "@/modules/admin/password";
 import { adminCookieOptions } from "@/modules/admin/auth";
 import type { Metadata } from "next";
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 async function requireBootstrap() {
-  const secret = adminSessionSecret;
+  const secret = adminSessionSecret();
   if (!secret) redirect("/admin/login?error=config");
 
   const hasOwner = await hasActiveSuperAdmin().catch(() => false);
@@ -43,7 +43,8 @@ async function setupAction(formData: FormData) {
 
   await requireBootstrap();
 
-  const secret = adminSessionSecret!;
+  const secret = adminSessionSecret();
+  if (!secret) redirect("/admin/login?error=config");
   const name = String(formData.get("name") ?? "").trim();
   const username = String(formData.get("username") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");

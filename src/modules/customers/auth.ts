@@ -23,7 +23,7 @@ export type AuthedCustomer = {
 };
 
 export async function getCurrentCustomer(): Promise<AuthedCustomer | null> {
-  const secret = customerSessionSecret;
+  const secret = customerSessionSecret();
   if (!secret) return null;
   const jar = await cookies();
   const value = jar.get(CUSTOMER_COOKIE_NAME)?.value;
@@ -49,7 +49,7 @@ export async function getCurrentCustomer(): Promise<AuthedCustomer | null> {
 
 /** Soft session — includes guests if we ever issue cookies to them. */
 export async function getSessionCustomerRow(): Promise<Customer | null> {
-  const secret = customerSessionSecret;
+  const secret = customerSessionSecret();
   if (!secret) return null;
   const jar = await cookies();
   const value = jar.get(CUSTOMER_COOKIE_NAME)?.value;

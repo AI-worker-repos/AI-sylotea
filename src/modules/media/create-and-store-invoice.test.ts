@@ -20,11 +20,11 @@ vi.mock("@/modules/orders/repository", () => ({
 }));
 
 vi.mock("@/shared/config/env.server", () => ({
-  imgApiKey: "test-img-key",
-  dbHost: "localhost",
-  dbUser: "test",
-  dbPass: "test",
-  dbName: "test",
+  imgApiKey: () => "test-img-key",
+  dbHost: () => "localhost",
+  dbUser: () => "test",
+  dbPass: () => "test",
+  dbName: () => "test",
 }));
 
 const sampleOrder: InvoiceOrderData = {

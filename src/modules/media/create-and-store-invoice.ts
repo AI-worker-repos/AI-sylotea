@@ -59,11 +59,12 @@ export function invoiceDataFromPersistedOrder(
  */
 export async function createAndStoreInvoice(
   order: InvoiceOrderData,
-  apiKey = imgApiKey,
+  apiKey?: string,
 ): Promise<InvoicePipelineResult> {
   const { orderRef } = order;
+  const resolvedKey = apiKey ?? imgApiKey();
 
-  if (!apiKey) {
+  if (!resolvedKey) {
     logStage("warn", orderRef, "config", "IMG_API_KEY missing — invoice skipped");
     return { ok: false, stage: "config", error: "IMG_API_KEY missing" };
   }
@@ -86,7 +87,7 @@ export async function createAndStoreInvoice(
   try {
     logStage("info", orderRef, "pdf_upload", "starting");
     const filename = `invoice-${orderRef}.pdf`;
-    invoiceId = await uploadPrivateFile(pdfBytes, filename, "application/pdf", apiKey);
+    invoiceId = await uploadPrivateFile(pdfBytes, filename, "application/pdf", resolvedKey);
     logStage("info", orderRef, "pdf_upload", "ok");
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

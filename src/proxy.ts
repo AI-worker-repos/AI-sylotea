@@ -6,6 +6,19 @@ import {
   BOOTSTRAP_ROLE,
 } from "@/modules/admin/session";
 
+/**
+ * Edge-safe session secret read. Use a computed key — literal
+ * `process.env.ADMIN_SESSION_SECRET` can be inlined to undefined at build.
+ */
+function edgeAdminSessionSecret(): string | undefined {
+  const key = ["ADMIN", "SESSION", "SECRET"].join("_");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const raw = (process.env as any)[key] as string | undefined;
+  if (raw == null) return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
@@ -16,7 +29,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const secret = process.env.ADMIN_SESSION_SECRET;
+  const secret = edgeAdminSessionSecret();
   if (!secret) {
     // Misconfigured server — block access rather than leaving it open
     return NextResponse.redirect(new URL("/admin/login", request.url));

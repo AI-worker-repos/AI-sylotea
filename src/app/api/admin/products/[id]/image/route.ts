@@ -30,7 +30,7 @@ export async function POST(request: NextRequest, { params }: RouteContext) {
   const auth = await requireSuperAdmin();
   if (auth.error) return auth.error;
 
-  const apiKey = imgApiKey;
+  const apiKey = imgApiKey();
   if (!apiKey) {
     return NextResponse.json(
       { error: "Image service not configured (IMG_API_KEY missing)." },
@@ -126,7 +126,7 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
     return NextResponse.json({ error: "Only an admin can change the catalog." }, { status: 403 });
   }
 
-  const apiKey = imgApiKey;
+  const apiKey = imgApiKey();
   const { id: idStr } = await params;
   const id = parseId(idStr);
   if (!id) return NextResponse.json({ error: "Invalid product id." }, { status: 400 });

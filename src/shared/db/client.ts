@@ -24,17 +24,21 @@ function getPool(): mysql.Pool {
     // missing at module-load time (which happens during Next.js static build)
     // so the build succeeds.  At runtime any missing credential will produce a
     // clear mysql2 connection error on the first query.
-    if (!dbHost && !dbUser && !dbPass && !dbName) {
+    const host = dbHost();
+    const user = dbUser();
+    const password = dbPass();
+    const database = dbName();
+    if (!host && !user && !password && !database) {
       console.warn(
         "[db] DB_HOST / DB_USER / DB_PASS / DB_NAME are not set. " +
           "Database queries will fail at runtime.",
       );
     }
     global.__sylotea_db_pool = mysql.createPool({
-      host: dbHost ?? "localhost",
-      user: dbUser ?? "",
-      password: dbPass ?? "",
-      database: dbName ?? "",
+      host: host ?? "localhost",
+      user: user ?? "",
+      password: password ?? "",
+      database: database ?? "",
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,

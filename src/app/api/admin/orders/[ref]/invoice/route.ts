@@ -18,7 +18,7 @@ export async function POST(_request: NextRequest, { params }: RouteContext) {
   const auth = await requireSuperAdmin();
   if (auth.error) return auth.error;
 
-  if (!imgApiKey) {
+  if (!imgApiKey()) {
     return NextResponse.json(
       { error: "Image service not configured (IMG_API_KEY missing)." },
       { status: 503 },

@@ -16,8 +16,8 @@ import { verifyInvoiceToken } from "@/modules/media/invoice-token";
 import { buildSignedDownloadUrl } from "@/modules/media/img-host";
 
 export async function GET(request: NextRequest) {
-  const secret = adminSessionSecret;
-  const apiKey = imgApiKey;
+  const secret = adminSessionSecret();
+  const apiKey = imgApiKey();
 
   if (!secret || !apiKey) {
     return NextResponse.json(

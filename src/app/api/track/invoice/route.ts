@@ -47,8 +47,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   }
 
-  const secret = adminSessionSecret;
-  const apiKey = imgApiKey;
+  const secret = adminSessionSecret();
+  const apiKey = imgApiKey();
   if (!secret || !apiKey) {
     return NextResponse.json({ error: "Service not configured." }, { status: 503 });
   }

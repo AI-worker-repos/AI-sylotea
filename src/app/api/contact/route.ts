@@ -18,10 +18,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "All fields are required." }, { status: 400 });
     }
 
-    const serviceId = emailjsServiceId;
-    const templateId = emailjsContactTemplateId;
-    const publicKey = emailjsPublicKey;
-    const privateKey = emailjsPrivateKey;
+    const serviceId = emailjsServiceId();
+    const templateId = emailjsContactTemplateId();
+    const publicKey = emailjsPublicKey();
+    const privateKey = emailjsPrivateKey();
 
     if (!serviceId || !templateId || !publicKey || !privateKey) {
       return NextResponse.json(

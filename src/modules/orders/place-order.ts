@@ -386,9 +386,9 @@ export async function placeOrder(input: {
     };
   }
 
-  const apiKey = resendApiKey;
-  const fromEmail = orderFromEmail;
-  const adminEmail = orderAdminEmail;
+  const apiKey = resendApiKey();
+  const fromEmail = orderFromEmail();
+  const adminEmail = orderAdminEmail();
 
   if (!apiKey || !fromEmail || !adminEmail) {
     console.error(
@@ -477,7 +477,7 @@ export async function placeOrder(input: {
     console.error(`[orders] Invoice pipeline aborted for ${orderRef}:`, msg);
   }
 
-  const secret = adminSessionSecret;
+  const secret = adminSessionSecret();
   const invoiceToken =
     invoiceId && secret ? buildInvoiceToken(orderRef, secret) : null;
 
