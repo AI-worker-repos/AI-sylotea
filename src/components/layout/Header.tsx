@@ -167,6 +167,24 @@ export default function Header({
         </nav>
 
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          {/* Account */}
+          <Link
+            href="/account"
+            onClick={() => setMenuOpen(false)}
+            aria-current={pathname.startsWith("/account") ? "page" : undefined}
+            className={`inline-flex h-11 items-center gap-1.5 rounded-full px-2.5 text-sm font-semibold transition-colors sm:px-3 ${
+              pathname.startsWith("/account")
+                ? "bg-[var(--color-light)] text-[var(--color-primary)]"
+                : "text-[var(--color-dark)] hover:bg-[var(--color-light)] hover:text-[var(--color-primary)]"
+            }`}
+            aria-label="Account"
+          >
+            <svg width={18} height={18} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+            </svg>
+            <span className="hidden sm:inline">Account</span>
+          </Link>
+
           {/* Track Order — always visible (announcement bar is desktop-only) */}
           <Link
             href="/track"
@@ -284,6 +302,13 @@ export default function Header({
               </div>
 
               <div className="mt-2 border-t border-[#e8eee4] pt-2">
+                <MobileLink
+                  href="/account"
+                  active={isActive(pathname, "/account")}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  Account
+                </MobileLink>
                 <MobileLink
                   href="/track"
                   active={isActive(pathname, "/track")}

@@ -10,16 +10,18 @@
 --   1. categories
 --   2. stores
 --   3. admin_users              → FK stores(id)
---   4. products                 → FK categories(slug), stores(id)
---   5. product_variants         → FK products(id) CASCADE
---   6. catalog_change_requests  → FK admin_users(id)
---   7. commission_rate_versions → FK stores(id), admin_users(id)
---   8. store_delivery_rates     → FK stores(id)
---   9. orders
---  10. order_shipments          → FK orders, stores, admin_users
---  11. order_lines              → FK orders, order_shipments
---  12. role_permissions
---  13. audit_log                (append-only; triggers reject UPDATE/DELETE)
+--   4. customers                (guest/registered buyers; phone unique)
+--   5. products                 → FK categories(slug), stores(id)
+--   6. product_variants         → FK products(id) CASCADE
+--   7. catalog_change_requests  → FK admin_users(id)
+--   8. commission_rate_versions → FK stores(id), admin_users(id)
+--   9. store_delivery_rates     → FK stores(id)
+--  10. orders                   → FK customers(id)
+--  11. order_shipments          → FK orders, stores, admin_users
+--  12. order_lines              → FK orders, order_shipments
+--  13. return_requests          → FK orders, shipments, customers, admin_users
+--  14. role_permissions
+--  15. audit_log                (append-only; triggers reject UPDATE/DELETE)
 -- ═══════════════════════════════════════════════════════════════════════════
 
 SET NAMES utf8mb4;
@@ -28,6 +30,7 @@ SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 DROP TABLE IF EXISTS `audit_log`;
 DROP TABLE IF EXISTS `role_permissions`;
+DROP TABLE IF EXISTS `return_requests`;
 DROP TABLE IF EXISTS `order_lines`;
 DROP TABLE IF EXISTS `order_shipments`;
 DROP TABLE IF EXISTS `orders`;
@@ -36,6 +39,7 @@ DROP TABLE IF EXISTS `commission_rate_versions`;
 DROP TABLE IF EXISTS `catalog_change_requests`;
 DROP TABLE IF EXISTS `product_variants`;
 DROP TABLE IF EXISTS `products`;
+DROP TABLE IF EXISTS `customers`;
 DROP TABLE IF EXISTS `admin_users`;
 DROP TABLE IF EXISTS `stores`;
 DROP TABLE IF EXISTS `categories`;
@@ -293,6 +297,26 @@ ALTER TABLE `store_delivery_rates`
   ON DELETE RESTRICT ON UPDATE CASCADE;
 
 
+-- ── customers (guest / registered buyers) ────────────────────────────────────
+-- Guest key = normalised BD phone (01XXXXXXXXX). Email is contact only.
+
+CREATE TABLE `customers` (
+  `id`                 int          NOT NULL AUTO_INCREMENT,
+  `phone`              varchar(20)  NOT NULL COMMENT 'Normalised 01XXXXXXXXX',
+  `email`              varchar(200) DEFAULT NULL,
+  `name`               varchar(100) NOT NULL,
+  `password_hash`      varchar(255) DEFAULT NULL COMMENT 'NULL while guest',
+  `is_guest`           boolean      NOT NULL DEFAULT true,
+  `phone_verified_at`  datetime     DEFAULT NULL COMMENT 'Reserved; OTP not in Run 4',
+  `created_at`         datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`         datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT `customers_id` PRIMARY KEY (`id`),
+  CONSTRAINT `uq_customers_phone` UNIQUE (`phone`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX `idx_customers_email` ON `customers` (`email`);
+
+
 -- ── 6. orders ────────────────────────────────────────────────────────────────
 --
 --  sale_channel     — online (website COD) | offline (in-store)
@@ -300,10 +324,12 @@ ALTER TABLE `store_delivery_rates`
 --  invoice_id       — private file id on img.sylotea.com for COD invoice PDF
 --  recorded_by      — admin who recorded an offline sale (NULL for online)
 --  status_updated_by — admin who last changed status
+--  customer_id      — FK guests/registered (phone identity)
 
 CREATE TABLE `orders` (
   `id`                 int          NOT NULL AUTO_INCREMENT,
   `order_ref`          varchar(20)  NOT NULL,
+  `customer_id`        int          DEFAULT NULL,
   `customer_name`      varchar(100) NOT NULL,
   `customer_phone`     varchar(20)  NOT NULL,
   `customer_email`     varchar(200) NOT NULL,
@@ -338,6 +364,12 @@ CREATE INDEX `idx_orders_created_at`     ON `orders` (`created_at`);
 CREATE INDEX `idx_orders_customer_phone` ON `orders` (`customer_phone`);
 CREATE INDEX `idx_orders_payment_status` ON `orders` (`payment_status`);
 CREATE INDEX `idx_orders_sale_channel`   ON `orders` (`sale_channel`);
+CREATE INDEX `idx_orders_customer_id`    ON `orders` (`customer_id`);
+
+ALTER TABLE `orders`
+  ADD CONSTRAINT `fk_orders_customer`
+  FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`)
+  ON DELETE SET NULL ON UPDATE CASCADE;
 
 
 -- ── 7. order_shipments (sub-orders per store) ────────────────────────────────
@@ -410,6 +442,62 @@ ALTER TABLE `order_lines`
   ADD CONSTRAINT `fk_order_lines_shipment`
   FOREIGN KEY (`shipment_id`) REFERENCES `order_shipments` (`id`)
   ON DELETE CASCADE ON UPDATE NO ACTION;
+
+
+-- ── return_requests (per delivered shipment) ─────────────────────────────────
+-- Store ownership comes from shipment.store_id (never on customer APIs).
+-- Commission snapshot on shipment stays immutable; reversals live here.
+
+CREATE TABLE `return_requests` (
+  `id`                      int NOT NULL AUTO_INCREMENT,
+  `order_id`                int NOT NULL,
+  `shipment_id`             int NOT NULL,
+  `customer_id`             int NOT NULL,
+  `status`                  enum('requested','manager_approved','manager_rejected','refunded','disputed','admin_resolved')
+                                         NOT NULL DEFAULT 'requested',
+  `reason`                  varchar(40)  NOT NULL,
+  `customer_note`           text,
+  `requested_amount_bdt`    int NOT NULL COMMENT 'Merchandise only; delivery excluded',
+  `approved_amount_bdt`     int DEFAULT NULL,
+  `platform_share_reversed` int NOT NULL DEFAULT 0,
+  `manager_net_reversed`    int NOT NULL DEFAULT 0,
+  `refunded_at`             datetime DEFAULT NULL,
+  `decided_by`              int DEFAULT NULL,
+  `decided_at`              datetime DEFAULT NULL,
+  `decision_note`           text,
+  `dispute_opened_by`       enum('customer','manager','admin') DEFAULT NULL,
+  `dispute_note`            text,
+  `admin_resolution_note`   text,
+  `created_at`              datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`              datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT `return_requests_id` PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX `idx_returns_shipment` ON `return_requests` (`shipment_id`);
+CREATE INDEX `idx_returns_customer_status` ON `return_requests` (`customer_id`, `status`);
+CREATE INDEX `idx_returns_status` ON `return_requests` (`status`);
+CREATE INDEX `idx_returns_order` ON `return_requests` (`order_id`);
+
+ALTER TABLE `return_requests`
+  ADD CONSTRAINT `fk_returns_order`
+  FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`)
+  ON DELETE CASCADE ON UPDATE NO ACTION;
+
+ALTER TABLE `return_requests`
+  ADD CONSTRAINT `fk_returns_shipment`
+  FOREIGN KEY (`shipment_id`) REFERENCES `order_shipments` (`id`)
+  ON DELETE CASCADE ON UPDATE NO ACTION;
+
+ALTER TABLE `return_requests`
+  ADD CONSTRAINT `fk_returns_customer`
+  FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`)
+  ON DELETE RESTRICT ON UPDATE CASCADE;
+
+ALTER TABLE `return_requests`
+  ADD CONSTRAINT `fk_returns_decided_by`
+  FOREIGN KEY (`decided_by`) REFERENCES `admin_users` (`id`)
+  ON DELETE RESTRICT ON UPDATE NO ACTION;
+
 
 -- ── 9. role_permissions ──────────────────────────────────────────────────────
 -- Seeded in 002. The app checks the same keys in src/modules/admin/permissions.ts.

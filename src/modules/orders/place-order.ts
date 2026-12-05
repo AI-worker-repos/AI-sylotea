@@ -38,6 +38,9 @@ import {
   HOUSE_STORE_ID,
 } from "@/modules/admin/commissions/channel-gate";
 import { getAcceptedCommission } from "@/modules/admin/commissions/repository";
+import { findOrCreateByPhone } from "@/modules/customers/repository";
+import { normalisePhone } from "@/modules/customers/phone";
+import { getSessionCustomerRow } from "@/modules/customers/auth";
 
 const isRateLimited = createRateLimiter({
   windowMs: 60_000,
@@ -140,7 +143,7 @@ export async function placeOrder(input: {
     };
   }
 
-  const {
+  let {
     customer_name,
     customer_phone,
     customer_email,
@@ -151,6 +154,50 @@ export async function placeOrder(input: {
     order_note,
     lines,
   } = parsed;
+
+  // Signed-in customer: lock contact fields to the session profile.
+  const sessionCustomer = await getSessionCustomerRow();
+  if (sessionCustomer?.password_hash) {
+    const bodyPhone = normalisePhone(customer_phone);
+    if (!bodyPhone || bodyPhone !== sessionCustomer.phone) {
+      return {
+        ok: false,
+        status: 403,
+        error:
+          "Signed-in phone does not match. Sign out to checkout as a guest, or use your account phone.",
+      };
+    }
+    const bodyEmail = (customer_email ?? "").trim().toLowerCase();
+    const sessionEmail = (sessionCustomer.email ?? "").trim().toLowerCase();
+    if (bodyEmail && sessionEmail && bodyEmail !== sessionEmail) {
+      return {
+        ok: false,
+        status: 403,
+        error:
+          "Signed-in email does not match. Sign out to checkout as a guest, or use your account email.",
+      };
+    }
+    customer_name = sessionCustomer.name;
+    customer_phone = sessionCustomer.phone;
+    customer_email = sessionCustomer.email ?? customer_email;
+  }
+
+  let customerId: number | null = null;
+  try {
+    const customer = await findOrCreateByPhone({
+      phone: customer_phone,
+      name: customer_name,
+      email: customer_email,
+    });
+    customerId = customer.id;
+  } catch (err) {
+    console.warn("[orders] customer attach failed:", err);
+    return {
+      ok: false,
+      status: 400,
+      error: "Enter a valid Bangladesh mobile number.",
+    };
+  }
 
   const pricedLines: PricedLine[] = [];
   const responseItems: PlaceOrderSuccess["items"] = [];
@@ -313,6 +360,7 @@ export async function placeOrder(input: {
   try {
     await insertOrder({
       orderRef,
+      customerId,
       customerName: customer_name,
       customerPhone: customer_phone,
       customerEmail: customer_email ?? "",

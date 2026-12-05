@@ -69,6 +69,8 @@ export interface InsertOrderInput {
   paymentNote?: string | null;
   /** Admin user id who recorded an offline sale */
   recordedBy?: number | null;
+  /** Guest/registered customer id (Run 4) */
+  customerId?: number | null;
   shipments: InsertShipmentInput[];
 }
 
@@ -84,6 +86,7 @@ export async function insertOrder(input: InsertOrderInput): Promise<void> {
   await db.transaction(async (tx) => {
     const [result] = await tx.insert(orders).values({
       order_ref: input.orderRef,
+      customer_id: input.customerId ?? null,
       customer_name: input.customerName,
       customer_phone: input.customerPhone,
       customer_email: input.customerEmail,
@@ -475,6 +478,56 @@ export interface ListOrdersOptions {
   toDate?: string;
   page?: number;
   pageSize?: number;
+}
+
+/** Customer account: own parent orders only (no store ids). */
+export async function listOrdersForCustomer(
+  customerId: number,
+  opts?: { limit?: number },
+) {
+  return db
+    .select({
+      id: orders.id,
+      order_ref: orders.order_ref,
+      status: orders.status,
+      subtotal: orders.subtotal,
+      delivery_charge: orders.delivery_charge,
+      total: orders.total,
+      created_at: orders.created_at,
+    })
+    .from(orders)
+    .where(eq(orders.customer_id, customerId))
+    .orderBy(desc(orders.created_at))
+    .limit(opts?.limit ?? 50);
+}
+
+export async function getOrderForCustomer(
+  customerId: number,
+  orderRef: string,
+) {
+  const [order] = await db
+    .select()
+    .from(orders)
+    .where(
+      and(eq(orders.customer_id, customerId), eq(orders.order_ref, orderRef)),
+    )
+    .limit(1);
+  if (!order) return null;
+  const [lines, shipments] = await Promise.all([
+    db.select().from(order_lines).where(eq(order_lines.order_id, order.id)),
+    listShipmentsForOrder(order.id),
+  ]);
+  return {
+    ...order,
+    lines,
+    shipments: shipments.map((s) => ({
+      id: s.id,
+      shipmentIndex: s.shipment_index,
+      status: s.status,
+      subtotal: s.subtotal,
+      deliveryCharge: s.delivery_charge,
+    })),
+  };
 }
 
 export async function listOrders(opts: ListOrdersOptions = {}) {

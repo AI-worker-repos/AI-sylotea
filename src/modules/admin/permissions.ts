@@ -27,6 +27,9 @@ export const PERMISSIONS = [
   "orders.read_own_shipments",
   "orders.update_own_shipments",
   "offline.record",
+  "returns.manage_own",
+  "returns.resolve_disputes",
+  "customers.read_all",
   "audit.read",
 ] as const;
 
@@ -46,6 +49,8 @@ export const ROLE_PERMISSIONS: Record<AdminRole, readonly Permission[]> = {
     "delivery.manage_own",
     "orders.manage",
     "offline.record",
+    "returns.resolve_disputes",
+    "customers.read_all",
     "audit.read",
   ],
   manager: [
@@ -63,6 +68,7 @@ export const ROLE_PERMISSIONS: Record<AdminRole, readonly Permission[]> = {
     "orders.read_own_shipments",
     "orders.update_own_shipments",
     "offline.record",
+    "returns.manage_own",
   ],
   staff: [
     "stock.request",

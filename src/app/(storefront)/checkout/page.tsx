@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import CheckoutForm from "@/modules/orders/ui/CheckoutForm";
 import { ShopBreadcrumb, ShopSteps } from "@/modules/catalog/ui/CheckoutChrome";
+import { getCurrentCustomer } from "@/modules/customers/auth";
 
 export const metadata: Metadata = {
   title: "Checkout",
@@ -8,7 +9,16 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function CheckoutPage() {
+export default async function CheckoutPage() {
+  const customer = await getCurrentCustomer();
+  const signedIn = customer
+    ? {
+        name: customer.name,
+        phone: customer.phone,
+        email: customer.email,
+      }
+    : null;
+
   return (
     <>
       <ShopBreadcrumb
@@ -25,7 +35,7 @@ export default function CheckoutPage() {
           <div className="mt-6">
             <ShopSteps current="checkout" />
           </div>
-          <CheckoutForm />
+          <CheckoutForm signedIn={signedIn} />
         </div>
       </section>
     </>

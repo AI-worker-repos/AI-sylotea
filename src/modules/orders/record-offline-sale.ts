@@ -16,6 +16,7 @@ import {
 } from "@/modules/admin/commissions/channel-gate";
 import { getAcceptedCommission } from "@/modules/admin/commissions/repository";
 import { writeAudit } from "@/modules/admin/audit";
+import { findOrCreateByPhone } from "@/modules/customers/repository";
 import crypto from "node:crypto";
 
 const BD_PHONE_RE = /^(?:\+?880|0)?1[3-9]\d{8}$/;
@@ -172,8 +173,21 @@ export async function recordOfflineSale(input: {
       ? parsed.customer_address.trim()
       : "In-store";
 
+  let customerId: number | null = null;
+  try {
+    const customer = await findOrCreateByPhone({
+      phone: parsed.customer_phone,
+      name: parsed.customer_name,
+      email: parsed.customer_email || null,
+    });
+    customerId = customer.id;
+  } catch {
+    /* keep order even if phone normalisation fails — schema still has denorm fields */
+  }
+
   await insertOrder({
     orderRef,
+    customerId,
     customerName: parsed.customer_name,
     customerPhone: parsed.customer_phone,
     customerEmail: parsed.customer_email || "",

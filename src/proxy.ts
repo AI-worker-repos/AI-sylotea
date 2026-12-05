@@ -48,7 +48,7 @@ export async function proxy(request: NextRequest) {
       session.role === "manager"
         ? isManagerPath(pathname)
         : session.role === "staff"
-          ? pathname === "/admin"
+          ? isStaffPath(pathname)
           : false;
     if (!allowed) {
       return NextResponse.redirect(new URL("/admin", request.url));
@@ -59,10 +59,32 @@ export async function proxy(request: NextRequest) {
 }
 
 function isManagerPath(pathname: string) {
-  if (pathname === "/admin" || pathname === "/admin/products" || pathname === "/admin/staff") {
-    return true;
-  }
-  return pathname.startsWith("/admin/staff/");
+  const prefixes = [
+    "/admin/products",
+    "/admin/staff",
+    "/admin/commissions",
+    "/admin/stock",
+    "/admin/delivery",
+    "/admin/orders",
+    "/admin/offline",
+    "/admin/returns",
+  ];
+  if (pathname === "/admin") return true;
+  return prefixes.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`),
+  );
+}
+
+function isStaffPath(pathname: string) {
+  const prefixes = [
+    "/admin/stock",
+    "/admin/offline",
+    "/admin/orders",
+  ];
+  if (pathname === "/admin") return true;
+  return prefixes.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`),
+  );
 }
 
 export const config = {

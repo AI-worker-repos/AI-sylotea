@@ -79,6 +79,8 @@ src/
 │   ├── catalog/            # Categories, products, variants, shop UI
 │   ├── cart/               # Cart store + cart UI
 │   ├── orders/             # placeOrder / recordOfflineSale, order repo, checkout UI
+│   ├── customers/          # Guest phone identity, register/login, account session
+│   ├── returns/            # Return requests, refund reversals, disputes
 │   ├── stock/              # Stock helpers + repository
 │   ├── admin/              # Auth, team, change-request UI, list filters/pagination
 │   ├── communications/     # Order emails (Resend)
@@ -105,16 +107,19 @@ More detail: [`ARCHITECTURE.md`](ARCHITECTURE.md) · agent conventions: [`AGENTS
 ## Customer order flow
 
 ```text
-Browse → Cart (Zustand) → Checkout
+Browse → Cart (Zustand) → Checkout (guest or signed-in /account)
        → POST /api/orders
             · honeypot + IP rate limit
-            · Zod validate
+            · Zod validate + customer attach (findOrCreateByPhone)
+            · signed-in: lock contact fields to session
             · reprice from MySQL (ignore client prices)
-            · zone delivery + stock check/deduct
-            · insert order + lines (sale_channel=online)
+            · split shipments + store delivery rates + commission snapshot
+            · stock check/deduct
+            · insert order + shipments + lines (sale_channel=online)
             · Resend emails
             · invoice PDF → img.sylotea.com (best-effort)
        → /checkout/success (sessionStorage summary + track link)
+Account → /account/orders · /account/returns (delivered shipments)
 ```
 
 Offline counter sales use `POST /api/admin/offline-sales` → `recordOfflineSale` (paid/delivered, no emails).
@@ -180,6 +185,7 @@ Copy [`.env.local.example`](.env.local.example). On cPanel, set the same keys on
 | `DB_HOST`, `DB_USER`, `DB_PASS`, `DB_NAME` | MySQL |
 | `ADMIN_PASSWORD` | Bootstrap / shared gate until Super Admin exists |
 | `ADMIN_SESSION_SECRET` | HMAC cookie secret (32+ random chars) |
+| `CUSTOMER_SESSION_SECRET` | HMAC for `customer_session` (prefer dedicated; falls back to admin secret) |
 | `IMG_API_KEY` | `img.sylotea.com` uploads / signed downloads |
 | `RESEND_API_KEY`, `ORDER_FROM_EMAIL`, `ORDER_ADMIN_EMAIL` | Order emails |
 | `EMAILJS_*` | Contact form only |
