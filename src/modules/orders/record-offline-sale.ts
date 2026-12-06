@@ -17,9 +17,8 @@ import {
 import { getAcceptedCommission } from "@/modules/admin/commissions/repository";
 import { writeAudit } from "@/modules/admin/audit";
 import { findOrCreateByPhone } from "@/modules/customers/repository";
+import { BD_PHONE_RE, normalisePhone } from "@/modules/customers/phone";
 import crypto from "node:crypto";
-
-const BD_PHONE_RE = /^(?:\+?880|0)?1[3-9]\d{8}$/;
 
 function generateOfflineRef(): string {
   const now = new Date();
@@ -173,10 +172,13 @@ export async function recordOfflineSale(input: {
       ? parsed.customer_address.trim()
       : "In-store";
 
+  const customerPhone =
+    normalisePhone(parsed.customer_phone) ?? parsed.customer_phone;
+
   let customerId: number | null = null;
   try {
     const customer = await findOrCreateByPhone({
-      phone: parsed.customer_phone,
+      phone: customerPhone,
       name: parsed.customer_name,
       email: parsed.customer_email || null,
     });
@@ -189,7 +191,7 @@ export async function recordOfflineSale(input: {
     orderRef,
     customerId,
     customerName: parsed.customer_name,
-    customerPhone: parsed.customer_phone,
+    customerPhone,
     customerEmail: parsed.customer_email || "",
     division: "In-store",
     district: "In-store",

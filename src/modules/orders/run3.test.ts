@@ -148,8 +148,17 @@ describe("run 3 parent status rollup", () => {
     expect(rollupParentStatus(["delivered", "delivered"])).toBe("delivered");
     expect(rollupParentStatus(["delivered", "cancelled"])).toBe("delivered");
     expect(rollupParentStatus(["cancelled", "cancelled"])).toBe("cancelled");
-    expect(rollupParentStatus(["shipped", "delivered"])).toBeNull();
-    expect(rollupParentStatus(["pending"])).toBeNull();
+  });
+
+  it("mirrors intermediate shipment progress for customer-visible parent status", () => {
+    expect(rollupParentStatus(["pending"])).toBe("pending");
+    expect(rollupParentStatus(["confirmed"])).toBe("confirmed");
+    expect(rollupParentStatus(["processing"])).toBe("processing");
+    expect(rollupParentStatus(["shipped"])).toBe("shipped");
+    // Mixed: least-progressed active shipment wins
+    expect(rollupParentStatus(["shipped", "delivered"])).toBe("shipped");
+    expect(rollupParentStatus(["confirmed", "shipped"])).toBe("confirmed");
+    expect(rollupParentStatus(["shipped", "cancelled"])).toBe("shipped");
   });
 });
 

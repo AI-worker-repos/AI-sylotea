@@ -26,6 +26,12 @@ import {
   sum,
   inArray,
 } from "drizzle-orm";
+import {
+  bdPhoneLast10,
+  phonesMatch,
+  sqlPhoneMatchesLast10,
+} from "@/modules/customers/phone";
+import { customerFacingOrderStatus } from "@/modules/orders/parent-status";
 
 /* ─── Insert a new order (shipments + lines + stock) in a transaction ── */
 export interface InsertShipmentInput {
@@ -312,6 +318,11 @@ export async function getOrderByRef(ref: string) {
 
 /* ─── Get order for customer tracking (ref + phone double-verify) ── */
 export async function getOrderByRefAndPhone(ref: string, phone: string) {
+  const last10 = bdPhoneLast10(phone);
+  if (!last10) return null;
+
+  // Look up by ref first (unique), then verify phone via last-10 BD match so
+  // +880 / 880 / 01 / bare-1 forms all resolve against legacy denormalised rows.
   const [order] = await db
     .select({
       order_ref: orders.order_ref,
@@ -321,12 +332,13 @@ export async function getOrderByRefAndPhone(ref: string, phone: string) {
       upazila: orders.upazila,
       created_at: orders.created_at,
       id: orders.id,
+      customer_phone: orders.customer_phone,
     })
     .from(orders)
-    .where(and(eq(orders.order_ref, ref), eq(orders.customer_phone, phone)))
+    .where(eq(orders.order_ref, ref))
     .limit(1);
 
-  if (!order) return null;
+  if (!order || !phonesMatch(order.customer_phone, phone)) return null;
 
   const [lines, shipments] = await Promise.all([
     db
@@ -347,8 +359,13 @@ export async function getOrderByRefAndPhone(ref: string, phone: string) {
     status: s.status,
   }));
 
+  const { customer_phone: _phone, ...safe } = order;
   return {
-    ...order,
+    ...safe,
+    status: customerFacingOrderStatus(
+      order.status,
+      shipments.map((s) => s.status),
+    ),
     lines,
     shipmentCount: shipments.length,
     shipments: publicShipments,
@@ -485,7 +502,7 @@ export async function listOrdersForCustomer(
   customerId: number,
   opts?: { limit?: number },
 ) {
-  return db
+  const rows = await db
     .select({
       id: orders.id,
       order_ref: orders.order_ref,
@@ -499,6 +516,33 @@ export async function listOrdersForCustomer(
     .where(eq(orders.customer_id, customerId))
     .orderBy(desc(orders.created_at))
     .limit(opts?.limit ?? 50);
+
+  if (rows.length === 0) return rows;
+
+  const shipmentRows = await db
+    .select({
+      order_id: order_shipments.order_id,
+      status: order_shipments.status,
+    })
+    .from(order_shipments)
+    .where(
+      inArray(
+        order_shipments.order_id,
+        rows.map((r) => r.id),
+      ),
+    );
+
+  const byOrder = new Map<number, OrderStatus[]>();
+  for (const s of shipmentRows) {
+    const list = byOrder.get(s.order_id) ?? [];
+    list.push(s.status);
+    byOrder.set(s.order_id, list);
+  }
+
+  return rows.map((r) => ({
+    ...r,
+    status: customerFacingOrderStatus(r.status, byOrder.get(r.id) ?? []),
+  }));
 }
 
 export async function getOrderForCustomer(
@@ -519,6 +563,10 @@ export async function getOrderForCustomer(
   ]);
   return {
     ...order,
+    status: customerFacingOrderStatus(
+      order.status,
+      shipments.map((s) => s.status),
+    ),
     lines,
     shipments: shipments.map((s) => ({
       id: s.id,
@@ -550,10 +598,17 @@ export async function listOrders(opts: ListOrdersOptions = {}) {
   const trimmedQ = q?.trim();
   if (trimmedQ) {
     const pattern = `%${trimmedQ}%`;
+    const phoneLast10 = bdPhoneLast10(trimmedQ);
+    const phonePredicates = phoneLast10
+      ? [
+          like(orders.customer_phone, pattern),
+          sqlPhoneMatchesLast10(orders.customer_phone, phoneLast10),
+        ]
+      : [like(orders.customer_phone, pattern)];
     conditions.push(
       or(
         like(orders.order_ref, pattern),
-        like(orders.customer_phone, pattern),
+        ...phonePredicates,
         like(orders.customer_name, pattern),
       )!,
     );

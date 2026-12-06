@@ -1,5 +1,7 @@
 /**
  * Update a shipment status and roll up the parent order (Run 3 / locked §13.12).
+ *
+ * Parent status is always derived from shipments — see parent-status.ts.
  */
 import type { OrderStatus } from "@/shared/db/schema";
 import { can, canAccessOnlineShipments } from "@/modules/admin/permissions";
@@ -12,20 +14,9 @@ import {
   setParentOrderStatus,
   updateShipmentStatusRow,
 } from "@/modules/orders/repository";
+import { rollupParentStatus } from "@/modules/orders/parent-status";
 
-export function rollupParentStatus(
-  shipmentStatuses: OrderStatus[],
-): OrderStatus | null {
-  if (shipmentStatuses.length === 0) return null;
-  const allCancelled = shipmentStatuses.every((s) => s === "cancelled");
-  if (allCancelled) return "cancelled";
-  const terminal = shipmentStatuses.every(
-    (s) => s === "delivered" || s === "cancelled",
-  );
-  const anyDelivered = shipmentStatuses.some((s) => s === "delivered");
-  if (terminal && anyDelivered) return "delivered";
-  return null;
-}
+export { rollupParentStatus, customerFacingOrderStatus } from "@/modules/orders/parent-status";
 
 type Actor = {
   id: number;
