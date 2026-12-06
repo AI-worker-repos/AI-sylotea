@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { can, ROLE_PERMISSIONS } from "@/modules/admin/permissions";
+import {
+  can,
+  canStageCatalogImage,
+  ROLE_PERMISSIONS,
+} from "@/modules/admin/permissions";
 import {
   channelsForStoreType,
   HOUSE_STORE_ID,
@@ -30,6 +34,13 @@ describe("run 2 permissions", () => {
     expect(can("manager", "commissions.respond")).toBe(true);
     expect(can("manager", "categories.request")).toBe(true);
     expect(can("manager", "stock.approve_staff")).toBe(true);
+  });
+
+  it("lets admin and manager stage catalog images, but not staff", () => {
+    expect(canStageCatalogImage("admin")).toBe(true);
+    expect(canStageCatalogImage("manager")).toBe(true);
+    expect(canStageCatalogImage("staff")).toBe(false);
+    expect(canStageCatalogImage("bootstrap")).toBe(false);
   });
 
   it("lets staff request stock and suggest product edits only", () => {

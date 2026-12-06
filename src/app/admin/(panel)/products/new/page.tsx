@@ -45,7 +45,15 @@ export default async function NewProductPage() {
       </div>
 
       <div className="rounded-2xl border border-[#e8eee4] bg-white p-6">
-        <ProductForm categories={categories} stores={stores} />
+        <ProductForm
+          categories={categories}
+          stores={stores}
+          initialValues={
+            stores.length === 1
+              ? { owner_store_id: String(stores[0].id) }
+              : undefined
+          }
+        />
       </div>
     </div>
   );
