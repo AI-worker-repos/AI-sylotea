@@ -1,6 +1,6 @@
 /**
- * GET  /api/admin/products        — list all products (admin, including inactive)
- * POST /api/admin/products        — create product (Super Admin) or request (Staff)
+ * GET  /api/admin/products        — list products in scope (admin / manager)
+ * POST /api/admin/products        — admin live create, or manager draft via lifecycle
  */
 
 import { NextRequest, NextResponse } from "next/server";

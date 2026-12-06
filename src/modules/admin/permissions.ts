@@ -91,6 +91,17 @@ export function can(
   return ROLE_PERMISSIONS[role].includes(permission);
 }
 
+/**
+ * Staging uploads write only to the image host (no live catalog row).
+ * Admins (catalog.write) and managers (products.create_draft) need this for
+ * ProductForm create-with-image; staff must not gain a free catalog write path.
+ */
+export function canStageCatalogImage(
+  role: AdminRole | "bootstrap",
+): boolean {
+  return can(role, "catalog.write") || can(role, "products.create_draft");
+}
+
 /** Staff online-order access needs the per-user flag in addition to role. */
 export function canAccessOnlineShipments(actor: {
   role: AdminRole | "bootstrap";

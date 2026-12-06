@@ -1,19 +1,29 @@
 /**
  * POST /api/admin/media/upload
  * Staging upload for catalog images (no DB write).
- * Used when Staff (or create-mode) needs an img.sylotea.com URL before submit.
+ * Used by ProductForm create-mode (admin + manager draft) before submit.
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { requireSuperAdmin } from "@/modules/admin/auth";
+import { requireAdmin } from "@/modules/admin/auth";
+import { canStageCatalogImage } from "@/modules/admin/permissions";
 import { imgApiKey } from "@/shared/config/env.server";
 
 const IMG_BASE_URL = "https://img.sylotea.com";
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 export async function POST(request: NextRequest) {
-  const auth = await requireSuperAdmin();
+  const auth = await requireAdmin();
   if (auth.error) return auth.error;
+  if (
+    auth.admin.kind !== "user" ||
+    !canStageCatalogImage(auth.admin.role)
+  ) {
+    return NextResponse.json(
+      { error: "You cannot upload product images." },
+      { status: 403 },
+    );
+  }
 
   const apiKey = imgApiKey();
   if (!apiKey) {
