@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z, ZodError } from "zod";
-import { getOrderByRefAndPhone } from "@/shared/db/queries";
+import { getOrderByRefAndPhone } from "@/modules/orders/repository";
+import { BD_PHONE_RE, normalisePhone } from "@/modules/customers/phone";
 
 /* ─── Rate limiter (in-memory, per-IP) ───────────────────────────── */
 const RATE_WINDOW_MS = 60_000;
@@ -16,17 +17,6 @@ function isRateLimited(ip: string): boolean {
   }
   entry.count++;
   return entry.count > RATE_MAX_REQUESTS;
-}
-
-/* ─── BD phone normaliser ────────────────────────────────────────── */
-const BD_PHONE_RE = /^(?:\+?880|0)?1[3-9]\d{8}$/;
-
-function normalisePhone(raw: string): string {
-  // Strip spaces, dashes, parens then normalise to 01XXXXXXXXX format
-  const stripped = raw.replace(/[\s\-()]/g, "");
-  if (stripped.startsWith("+880")) return "0" + stripped.slice(4);
-  if (stripped.startsWith("880")) return "0" + stripped.slice(3);
-  return stripped;
 }
 
 /* ─── Request schema ─────────────────────────────────────────────── */
@@ -78,33 +68,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  const normalisedPhone = normalisePhone(parsed.phone);
+  // Canonical form for lookup; repository also matches last-10 across stored variants.
+  const phone = normalisePhone(parsed.phone) ?? parsed.phone;
 
   try {
-    const order = await getOrderByRefAndPhone(parsed.order_ref, normalisedPhone);
+    const order = await getOrderByRefAndPhone(parsed.order_ref, phone);
 
     if (!order) {
-      // Also check without normalisation (in case stored with different format)
-      const order2 = await getOrderByRefAndPhone(parsed.order_ref, parsed.phone);
-      if (!order2) {
-        return NextResponse.json(
-          {
-            error:
-              "No order found with that reference and phone number. Please check and try again.",
-          },
-          { status: 404 },
-        );
-      }
-      return NextResponse.json({
-        order_ref: order2.order_ref,
-        status: order2.status,
-        district: order2.district,
-        division: order2.division,
-        created_at: order2.created_at,
-        lines: order2.lines,
-        shipmentCount: order2.shipmentCount,
-        shipments: order2.shipments,
-      });
+      return NextResponse.json(
+        {
+          error:
+            "No order found with that reference and phone number. Please check and try again.",
+        },
+        { status: 404 },
+      );
     }
 
     // Return only safe, customer-visible fields (no store ids/names)

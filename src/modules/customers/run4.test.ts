@@ -1,6 +1,11 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { normalisePhone, isValidBdPhone } from "@/modules/customers/phone";
+import {
+  normalisePhone,
+  isValidBdPhone,
+  bdPhoneLast10,
+  phonesMatch,
+} from "@/modules/customers/phone";
 import { can, ROLE_PERMISSIONS } from "@/modules/admin/permissions";
 import { PUBLIC_PRODUCT_COLUMNS } from "@/modules/catalog/repository";
 
@@ -14,11 +19,32 @@ describe("run 4 phone identity", () => {
     expect(normalisePhone("017 1234 5678")).toBe("01712345678");
   });
 
-  it("rejects invalid phones", () => {
+  it("treats the four common BD forms as the same entity (last 10)", () => {
+    const forms = [
+      "+8801903219313",
+      "8801903219313",
+      "01903219313",
+      "1903219313",
+    ];
+    for (const a of forms) {
+      expect(normalisePhone(a)).toBe("01903219313");
+      expect(bdPhoneLast10(a)).toBe("1903219313");
+      for (const b of forms) {
+        expect(phonesMatch(a, b)).toBe(true);
+      }
+    }
+  });
+
+  it("rejects invalid / vague prefixes even when last-10 digits collide", () => {
     expect(normalisePhone("123")).toBeNull();
     expect(normalisePhone("02112345678")).toBeNull();
     expect(normalisePhone("")).toBeNull();
     expect(isValidBdPhone("0171234567")).toBe(false);
+    // Same last 10 as a valid mobile, but invalid/vague prefix → not equal
+    expect(phonesMatch("01903219313", "9991903219313")).toBe(false);
+    expect(phonesMatch("01903219313", "0021903219313")).toBe(false);
+    expect(phonesMatch("01903219313", "1234567890")).toBe(false);
+    expect(bdPhoneLast10("9991903219313")).toBeNull();
   });
 });
 

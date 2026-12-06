@@ -57,6 +57,8 @@ interface TrackResult {
   division: string;
   created_at: string;
   lines: Array<{ product_name: string; variant_label: string; qty: number }>;
+  shipmentCount?: number;
+  shipments?: Array<{ shipmentIndex: number; status: string }>;
 }
 
 function WaIcon() {
@@ -247,6 +249,35 @@ export default function TrackPage() {
                     }}
                   />
                 </div>
+              </div>
+            )}
+
+            {/* Multi-store: Shipment N of M (never name the store) */}
+            {(result.shipmentCount ?? 0) > 1 && result.shipments && (
+              <div>
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-400">
+                  Shipments
+                </p>
+                <ul className="space-y-2">
+                  {result.shipments.map((s) => {
+                    const shipInfo = STATUS_CONFIG[s.status] ?? STATUS_CONFIG.pending;
+                    return (
+                      <li
+                        key={s.shipmentIndex}
+                        className="flex items-center justify-between rounded-xl border border-[#e8eee4] bg-[var(--color-light)] px-4 py-2.5 text-sm"
+                      >
+                        <span className="font-semibold text-[var(--color-dark)]">
+                          Shipment {s.shipmentIndex} of {result.shipmentCount}
+                        </span>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-[0.65rem] font-bold ${shipInfo.color}`}
+                        >
+                          {shipInfo.label}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             )}
 

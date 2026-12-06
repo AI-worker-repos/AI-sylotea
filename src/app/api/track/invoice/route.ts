@@ -11,14 +11,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z, ZodError } from "zod";
 import { adminSessionSecret, imgApiKey } from "@/shared/config/env.server";
-import { getOrderByRefAndPhone, getOrderByRef } from "@/shared/db/queries";
+import { getOrderByRefAndPhone, getOrderByRef } from "@/modules/orders/repository";
 import { buildSignedDownloadUrl } from "@/modules/media/img-host";
+import { BD_PHONE_RE, normalisePhone } from "@/modules/customers/phone";
 
 const schema = z.object({
   order_ref: z.string().min(1).max(30).regex(/^SYL-\d{6}-[A-Z0-9]+$/i, "Invalid order reference."),
   phone: z
     .string()
-    .regex(/^(?:\+?880|0)?1[3-9]\d{8}$/, "Enter a valid Bangladeshi mobile number."),
+    .trim()
+    .transform((v) => v.replace(/[\s\-()]/g, ""))
+    .refine((v) => BD_PHONE_RE.test(v), "Enter a valid Bangladeshi mobile number."),
 });
 
 /* ─── Rate limiter (reuse same in-memory approach) ───────────────── */
@@ -70,8 +73,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  // Verify order exists with matching phone
-  const tracked = await getOrderByRefAndPhone(parsed.order_ref.toUpperCase(), parsed.phone);
+  // Verify order exists with matching phone (last-10 BD identity)
+  const phone = normalisePhone(parsed.phone) ?? parsed.phone;
+  const tracked = await getOrderByRefAndPhone(parsed.order_ref.toUpperCase(), phone);
   if (!tracked) {
     return NextResponse.json(
       { error: "No order found with that reference and phone number." },

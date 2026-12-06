@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { MAX_LINE_QTY, MAX_CART_LINES } from "@/shared/lib/totals";
-
-const BD_PHONE_RE = /^(?:\+?880|0)?1[3-9]\d{8}$/;
+import { BD_PHONE_RE } from "@/modules/customers/phone";
 
 export const orderLineSchema = z.object({
   productId: z.number().int().positive(),

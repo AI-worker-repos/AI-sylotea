@@ -9,7 +9,7 @@ import {
   insertReturnRequest,
 } from "@/modules/returns/repository";
 import { writeAudit, type AuditMeta } from "@/modules/admin/audit";
-import { normalisePhone } from "@/modules/customers/phone";
+import { phonesMatch } from "@/modules/customers/phone";
 
 const schema = z.object({
   shipmentId: z.number().int().positive(),
@@ -49,7 +49,7 @@ export async function requestReturn(input: {
 
   const owns =
     ctx.customer_id === input.customerId ||
-    normalisePhone(ctx.customer_phone) === normalisePhone(input.customerPhone);
+    phonesMatch(ctx.customer_phone, input.customerPhone);
   if (!owns) {
     return { ok: false, status: 404, error: "Shipment not found." };
   }

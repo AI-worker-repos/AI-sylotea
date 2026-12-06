@@ -182,6 +182,17 @@ export async function placeOrder(input: {
     customer_email = sessionCustomer.email ?? customer_email;
   }
 
+  // Always persist the canonical 01XXXXXXXXX form on the order denorm column.
+  const normalisedOrderPhone = normalisePhone(customer_phone);
+  if (!normalisedOrderPhone) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Enter a valid Bangladesh mobile number.",
+    };
+  }
+  customer_phone = normalisedOrderPhone;
+
   let customerId: number | null = null;
   try {
     const customer = await findOrCreateByPhone({
